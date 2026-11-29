@@ -88,6 +88,13 @@ export const createTunnelsSlice: Slice<TunnelsSlice> = (set, get) => ({
   },
 
   deletePortForwarding: (id) => {
+    // A running or retrying rule is stopped first. Without it the listening
+    // port stayed open with no card left to stop it from, and a retry loop
+    // finding the rule gone only stops trying.
+    const { activeTunnelIds, retryingTunnelIds, stopTunnel } = get();
+    if (activeTunnelIds.has(id) || retryingTunnelIds.has(id)) {
+      stopTunnel(id).catch((e: unknown) => console.error(e));
+    }
     set((s) => {
       const next = s.portForwardings.filter((x) => x.id !== id);
       persist(get, () => ipc.savePortForwardings(next));

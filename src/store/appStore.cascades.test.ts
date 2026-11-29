@@ -89,6 +89,13 @@ describe('clearForLock', () => {
     expect(s.settings).toBe(settings);
     expect(s.sessions.map((t) => t.tab_id)).toEqual(['t1']);
   });
+
+  it('counts each lock, for the forms that let go of secrets on one', () => {
+    const before = useAppStore.getState().lockCount;
+    useAppStore.getState().clearForLock();
+    useAppStore.getState().clearForLock();
+    expect(useAppStore.getState().lockCount).toBe(before + 2);
+  });
 });
 
 describe('deleting hosts and identities', () => {
@@ -165,6 +172,22 @@ describe('removeSession', () => {
     expect(s.splitWidths).toEqual([]);
     expect(s.retryingTabIds.has('b')).toBe(false);
     expect(ipc.saveOpenTabs).toHaveBeenCalled();
+  });
+
+  it('keeps the split widths when a tab outside the split closes', () => {
+    useAppStore.setState({
+      sessions: [tab({ tab_id: 'a' }), tab({ tab_id: 'b' }), tab({ tab_id: 'c' })],
+      activeTabId: 'a',
+      splitGroup: ['a', 'b'],
+      splitWidths: [70, 30],
+    });
+
+    useAppStore.getState().removeSession('c');
+    expect(useAppStore.getState().splitGroup).toEqual(['a', 'b']);
+    expect(useAppStore.getState().splitWidths).toEqual([70, 30]);
+
+    useAppStore.getState().unsplit('c');
+    expect(useAppStore.getState().splitWidths).toEqual([70, 30]);
   });
 
   it('goes back to the hosts page when the last tab closes', () => {
@@ -261,6 +284,23 @@ describe('tunnels', () => {
 
   beforeEach(() => {
     useAppStore.setState({ servers: [host] });
+  });
+
+  it('stops a running or retrying rule when it is deleted', async () => {
+    useAppStore.setState({
+      portForwardings: [rule({ id: 'up' }), rule({ id: 'retry' }), rule({ id: 'idle' })],
+      activeTunnelIds: new Set(['up']),
+      retryingTunnelIds: new Set(['retry']),
+    });
+
+    useAppStore.getState().deletePortForwarding('up');
+    useAppStore.getState().deletePortForwarding('retry');
+    useAppStore.getState().deletePortForwarding('idle');
+    await vi.waitFor(() => expect(useAppStore.getState().activeTunnelIds.size).toBe(0));
+
+    expect(ipc.tunnelStop.mock.calls.map(([id]) => id)).toEqual(['up', 'retry']);
+    expect(useAppStore.getState().retryingTunnelIds.size).toBe(0);
+    expect(useAppStore.getState().portForwardings).toEqual([]);
   });
 
   it('starts only the rules the trigger is for', async () => {

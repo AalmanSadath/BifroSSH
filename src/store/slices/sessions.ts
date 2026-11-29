@@ -6,7 +6,7 @@ import type { LogEntry, SessionTab } from '../../types';
 import { saveOpenTabs } from '../persistence';
 import { startOrStopRecording } from '../recording';
 import type { Slice } from '../types';
-import { pruneSplit } from './splits';
+import { leaveSplit } from './splits';
 
 /**
  * The sessions that input from `tabId` reaches: its own, and when it is
@@ -156,8 +156,7 @@ export const createSessionsSlice: Slice<SessionsSlice> = (set, get) => ({
         sessionThemeOverrides: themeOverrides,
         sessionZoom: zoom,
         sessionActivity: activity,
-        splitGroup: pruneSplit(s.splitGroup, tabId),
-        splitWidths: [],
+        ...leaveSplit(s, tabId),
         retryingTabIds: retrying,
       };
     }),
@@ -246,8 +245,6 @@ export const createSessionsSlice: Slice<SessionsSlice> = (set, get) => ({
   setDetached: (tabId, detached) =>
     set((s) => ({
       sessions: s.sessions.map((t) => (t.tab_id === tabId ? { ...t, detached: detached || undefined } : t)),
-      ...(detached && s.splitGroup.includes(tabId)
-        ? { splitGroup: pruneSplit(s.splitGroup, tabId), splitWidths: [] }
-        : null),
+      ...(detached ? leaveSplit(s, tabId) : null),
     })),
 });

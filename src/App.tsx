@@ -8,6 +8,7 @@ import { detachTab, mirrorOf, runDetachedAction, takeBack, windowLabel, type Det
 import { setLocalPlatform } from './paths';
 import { useIdleLock } from './hooks/useIdleLock';
 import { useBackgroundLock } from './hooks/useBackgroundLock';
+import { useOnLock } from './hooks/useOnLock';
 import { useAndroidKeepAlive, useNetworkChange, useOrientation, useSecureWindow, useVolumeZoom } from './hooks/useAndroidBackground';
 import { useLaunch } from './hooks/useLaunch';
 import { useResizeBand, useWindowFrame } from './hooks/useWindowFrame';
@@ -90,7 +91,11 @@ export default function App() {
   const [linkHost, setLinkHost] = useState<Server | null>(null);
   const [termSidebarOpen, setTermSidebarOpen] = useState(false);
   useBackClose(termSidebarOpen ? () => setTermSidebarOpen(false) : undefined);
-  const [tabCtx, setTabCtx] = useState<{ x: number; y: number; session: SessionTab } | null>(null);
+  // The tab is looked up as each render draws the menu, not copied when it
+  // opens: a tab that drops or reconnects with the menu up would otherwise
+  // be offered actions for the state it was in before.
+  const [tabCtx, setTabCtx] = useState<{ x: number; y: number; tabId: string } | null>(null);
+  const ctxTab = tabCtx ? sessions.find((t) => t.tab_id === tabCtx.tabId) : undefined;
   const [tabDragOver, setTabDragOver] = useState(false);
   const transcript = useTranscript(setActionError);
   const startDrag = useDragResize();
@@ -468,7 +473,7 @@ export default function App() {
   function handleTabContextMenu(e: React.MouseEvent, session: SessionTab) {
     e.preventDefault();
     e.stopPropagation();
-    setTabCtx({ x: e.clientX, y: e.clientY, session });
+    setTabCtx({ x: e.clientX, y: e.clientY, tabId: session.tab_id });
   }
 
   /** Tabs that `tabId` could be split with from its menu: none once the group is full. */
@@ -570,12 +575,23 @@ export default function App() {
     }
   }
 
+  /**
+   * Closes the quick-connect prompt and lets go of what was typed in it. The
+   * password used to sit in state until the prompt next opened, however the
+   * last one had been left.
+   */
+  function closeQuickAuth() {
+    setQuickParsed(null);
+    setQuickPassword('');
+  }
+  useOnLock(closeQuickAuth);
+
   function submitQuickAuth() {
     if (!quickParsed) return;
     const authType = quickKeyId ? 'key' : 'password';
     const authValue = quickKeyId || quickPassword;
     if (!authValue) return;
-    setQuickParsed(null);
+    closeQuickAuth();
     setQuickInput('');
     quickConnect(quickParsed.host, quickParsed.port, quickParsed.user, authType, authValue);
   }
@@ -1038,7 +1054,7 @@ export default function App() {
         <Modal
           title={`${quickParsed.user}@${quickParsed.host}${quickParsed.port !== 22 ? `:${quickParsed.port}` : ''}`}
           className="quick-auth-modal"
-          onClose={() => setQuickParsed(null)}
+          onClose={closeQuickAuth}
         >
           <div className="form-group">
             <label>Password</label>
@@ -1046,7 +1062,7 @@ export default function App() {
               inputRef={quickPasswordRef}
               value={quickPassword}
               onChange={(v) => { setQuickPassword(v); if (v) setQuickKeyId(''); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') submitQuickAuth(); if (e.key === 'Escape') setQuickParsed(null); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') submitQuickAuth(); if (e.key === 'Escape') closeQuickAuth(); }}
               placeholder="SSH password"
               disabled={!!quickKeyId}
             />
@@ -1077,98 +1093,98 @@ export default function App() {
             </PortalDropdown>
           </div>
           <div className="modal-actions">
-            <button className="btn-secondary btn-sm" onClick={() => setQuickParsed(null)}>Cancel</button>
+            <button className="btn-secondary btn-sm" onClick={closeQuickAuth}>Cancel</button>
             <button className="btn-primary btn-sm" onClick={submitQuickAuth} disabled={!quickPassword && !quickKeyId}>Connect</button>
           </div>
         </Modal>
       )}
 
-      {tabCtx && (
+      {tabCtx && ctxTab && (
         <ContextMenu x={tabCtx.x} y={tabCtx.y} onClose={() => setTabCtx(null)}>
           <>
-              <button className="menu-item" onClick={() => handleDuplicate(tabCtx.session)}>
+              <button className="menu-item" onClick={() => handleDuplicate(ctxTab)}>
                 Duplicate
               </button>
-              <button className="menu-item" onClick={() => { startRename(tabCtx.session); setTabCtx(null); }}>
+              <button className="menu-item" onClick={() => { startRename(ctxTab); setTabCtx(null); }}>
                 Rename
               </button>
               {/* A quick connection has no saved host for the SFTP panel to open,
                   and a container's files are not the host's. */}
-              {!tabCtx.session.quick_info && tabCtx.session.kind !== 'local' && !tabCtx.session.container && (
-                <button className="menu-item" onClick={() => { openInSftp(tabCtx.session.server_id, '~'); setTabCtx(null); }}>
+              {!ctxTab.quick_info && ctxTab.kind !== 'local' && !ctxTab.container && (
+                <button className="menu-item" onClick={() => { openInSftp(ctxTab.server_id, '~'); setTabCtx(null); }}>
                   Open in SFTP
                 </button>
               )}
-              <button className="menu-item" onClick={() => { toggleBroadcast(tabCtx.session.tab_id); setTabCtx(null); }}>
-                {tabCtx.session.broadcast ? '✓ ' : ''}Broadcast input
+              <button className="menu-item" onClick={() => { toggleBroadcast(ctxTab.tab_id); setTabCtx(null); }}>
+                {ctxTab.broadcast ? '✓ ' : ''}Broadcast input
               </button>
               <button
                 className="menu-item"
-                disabled={!tabCtx.session.session_id}
-                onClick={() => { toggleLogging(tabCtx.session.tab_id); setTabCtx(null); }}
+                disabled={!ctxTab.session_id}
+                onClick={() => { toggleLogging(ctxTab.tab_id); setTabCtx(null); }}
               >
-                {tabCtx.session.logging ? '✓ ' : ''}Log to file
+                {ctxTab.logging ? '✓ ' : ''}Log to file
               </button>
               <button
                 className="menu-item"
-                disabled={!tabCtx.session.session_id}
-                onClick={() => { void toggleRecording(tabCtx.session.tab_id); setTabCtx(null); }}
+                disabled={!ctxTab.session_id}
+                onClick={() => { void toggleRecording(ctxTab.tab_id); setTabCtx(null); }}
               >
-                {tabCtx.session.recording ? 'Stop recording' : 'Record session'}
+                {ctxTab.recording ? 'Stop recording' : 'Record session'}
               </button>
               {/* Logging starts at connect; this is what is already on
                   screen, scrollback included. That screen is in the other
                   window while the tab is out. */}
-              {!tabCtx.session.detached && (
+              {!ctxTab.detached && (
                 <>
-                  <button className="menu-item" onClick={() => { void transcript.copy(tabCtx.session); setTabCtx(null); }}>
+                  <button className="menu-item" onClick={() => { void transcript.copy(ctxTab); setTabCtx(null); }}>
                     Copy transcript
                   </button>
-                  <button className="menu-item" onClick={() => { void transcript.save(tabCtx.session); setTabCtx(null); }}>
+                  <button className="menu-item" onClick={() => { void transcript.save(ctxTab); setTabCtx(null); }}>
                     Save transcript…
                   </button>
                 </>
               )}
-              {tabCtx.session.detached ? (
+              {ctxTab.detached ? (
                 <>
-                  <button className="menu-item" onClick={() => { ipc.windowFocus(tabCtx.session.tab_id).catch(() => {}); setTabCtx(null); }}>
+                  <button className="menu-item" onClick={() => { ipc.windowFocus(ctxTab.tab_id).catch(() => {}); setTabCtx(null); }}>
                     Show its window
                   </button>
-                  <button className="menu-item" onClick={() => { bringBack(tabCtx.session.tab_id); setTabCtx(null); }}>
+                  <button className="menu-item" onClick={() => { bringBack(ctxTab.tab_id); setTabCtx(null); }}>
                     Bring back to this window
                   </button>
                 </>
               ) : !isAndroid && (
                 <button
                   className="menu-item"
-                  disabled={tabCtx.session.status !== 'connected' || !tabCtx.session.session_id}
-                  onClick={() => { moveToWindow(tabCtx.session.tab_id); setTabCtx(null); }}
+                  disabled={ctxTab.status !== 'connected' || !ctxTab.session_id}
+                  onClick={() => { moveToWindow(ctxTab.tab_id); setTabCtx(null); }}
                 >
                   Move to new window
                 </button>
               )}
               {/* Dragging a tab onto the terminal splits it on a desktop;
                   a phone has no drag, so the menu offers each tab instead. */}
-              {isAndroid && !tabCtx.session.detached && splitCandidates(tabCtx.session.tab_id).map((other) => (
+              {isAndroid && !ctxTab.detached && splitCandidates(ctxTab.tab_id).map((other) => (
                 <button
                   key={other.tab_id}
                   className="menu-item"
                   onClick={() => {
-                    splitWith(tabCtx.session.tab_id, other.tab_id);
-                    setActiveTab(tabCtx.session.tab_id);
+                    splitWith(ctxTab.tab_id, other.tab_id);
+                    setActiveTab(ctxTab.tab_id);
                     setTabCtx(null);
                   }}
                 >
                   Split with {tabLabel(other)}
                 </button>
               ))}
-              {splitGroup.includes(tabCtx.session.tab_id) && (
-                <button className="menu-item" onClick={() => { unsplit(tabCtx.session.tab_id); setTabCtx(null); }}>
+              {splitGroup.includes(ctxTab.tab_id) && (
+                <button className="menu-item" onClick={() => { unsplit(ctxTab.tab_id); setTabCtx(null); }}>
                   Remove from split
                 </button>
               )}
               <div className="menu-divider" />
-              <button className="menu-item menu-item-danger" onClick={(e) => { handleCloseTab(tabCtx.session.tab_id, e); setTabCtx(null); }}>
+              <button className="menu-item menu-item-danger" onClick={(e) => { handleCloseTab(ctxTab.tab_id, e); setTabCtx(null); }}>
                 Close Connection
               </button>
             </>

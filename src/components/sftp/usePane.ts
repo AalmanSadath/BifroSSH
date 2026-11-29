@@ -71,13 +71,23 @@ export function usePane(initialMode: PaneMode) {
   // Switching the path first and the rows after showed the new crumbs over a
   // "Loading…" row, and a listing that then failed switched everything back:
   // a flicker for a directory the user could not read.
+  //
+  // Each listing takes a number, and only the latest one asked for may land.
+  // Clicking A then B, with A's answer arriving last, showed A under the
+  // path the user had already left.
+  const localSeq = useRef(0);
+  const remoteSeq = useRef(0);
+
   async function navigateLocal(path: string) {
+    const seq = ++localSeq.current;
     if (path !== local.path) setNotice(null);
     setLocal((l) => ({ ...l, loading: true, error: '' }));
     try {
       const entries = await ipc.sftpListLocal(path);
+      if (seq !== localSeq.current) return;
       setLocal((l) => ({ ...l, path, entries, loading: false }));
     } catch (e) {
+      if (seq !== localSeq.current) return;
       setLocal((l) => ({ ...l, loading: false }));
       fail(String(e));
     }
@@ -86,18 +96,22 @@ export function usePane(initialMode: PaneMode) {
   async function navigateRemote(path: string, on: string | null = sid) {
     if (!on) return;
     const sid = on;
+    const seq = ++remoteSeq.current;
     if (path !== remote.path) setNotice(null);
     setRemote((r) => ({ ...r, loading: true, error: '' }));
     try {
       const entries = await ipc.sftpListRemote(sid, path);
+      if (seq !== remoteSeq.current) return;
       setRemote((r) => ({ ...r, path, entries, loading: false }));
     } catch (e) {
+      if (seq !== remoteSeq.current) return;
       // A listing fails for a path that is not there, or not readable, as
       // readily as for a link that has died, and every failure used to be
       // read as the second: a mistyped path put up the reconnect button. The
       // session is asked whether it still answers, and only silence is a
       // disconnect.
       const alive = await ipc.sftpProbeRemote(sid).catch(() => false);
+      if (seq !== remoteSeq.current) return;
       if (alive) {
         setRemote((r) => ({ ...r, loading: false }));
         fail(String(e));
@@ -109,7 +123,14 @@ export function usePane(initialMode: PaneMode) {
     }
   }
 
-  /** Re-lists whichever side is showing, after a change made to it. */
+  /**
+   * Re-lists whichever side is showing, after a change made to it.
+   *
+   * The operations below refresh through `refreshRef`, which always holds
+   * this render's: one that runs long, a batch delete, would otherwise
+   * re-list the folder it started in and pull the pane back there after
+   * the user had moved on.
+   */
   const refresh = () => (mode === 'local' ? navigateLocal(local.path) : navigateRemote(remote.path));
   refreshRef.current = refresh;
 
@@ -130,6 +151,12 @@ export function usePane(initialMode: PaneMode) {
       setMode('connected');
       return sid;
     }
+
+    // The session this pane had before, closed once the new one is up. It
+    // was left open: the pane forgot its id and nothing else knew it, so it
+    // lasted until the app quit. Kept until then so a connect that fails
+    // still has the old host to go back to.
+    const previous = sid;
 
     const resolved = await resolveServerAuth(server, identities);
     if (!resolved) {
@@ -161,6 +188,9 @@ export function usePane(initialMode: PaneMode) {
           await buildJumpChain(server, servers, identities),
         ),
       );
+      if (previous && previous !== newSid) {
+        ipc.sftpDisconnectRemote(previous).catch(() => {});
+      }
       setSid(newSid);
       setServerId(server.id);
       setServerName(server.name);
@@ -169,9 +199,10 @@ export function usePane(initialMode: PaneMode) {
       setRemote((r) => ({ ...r, error: '', loading: true }));
       useAppStore.getState().autostartTunnels({ kind: 'connect', serverId: server.id });
 
+      const seq = ++remoteSeq.current;
       const home = await ipc.sftpGetHome(newSid);
       const entries = await ipc.sftpListRemote(newSid, home);
-      setRemote({ path: home, entries, loading: false, error: '', home });
+      if (seq === remoteSeq.current) setRemote({ path: home, entries, loading: false, error: '', home });
       return newSid;
     } catch (e) {
       // Stay on the connecting screen so the log explaining the failure, and
@@ -239,7 +270,7 @@ export function usePane(initialMode: PaneMode) {
     } catch (e) {
       fail(String(e));
     } finally {
-      await refresh();
+      await refreshRef.current();
     }
   }
 
@@ -259,7 +290,7 @@ export function usePane(initialMode: PaneMode) {
     } catch (e) {
       fail(String(e));
     } finally {
-      await refresh();
+      await refreshRef.current();
     }
   }
 
@@ -274,7 +305,7 @@ export function usePane(initialMode: PaneMode) {
     } catch (e) {
       fail(String(e));
     } finally {
-      await refresh();
+      await refreshRef.current();
     }
   }
 
@@ -305,7 +336,7 @@ export function usePane(initialMode: PaneMode) {
     } catch (e) {
       fail(String(e));
     } finally {
-      await refresh();
+      await refreshRef.current();
     }
   }
 
@@ -325,7 +356,7 @@ export function usePane(initialMode: PaneMode) {
     } catch (e) {
       fail(String(e));
     } finally {
-      await refresh();
+      await refreshRef.current();
     }
   }
 

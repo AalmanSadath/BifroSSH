@@ -9,6 +9,19 @@ export function pruneSplit(group: string[], tabId: string): string[] {
   return rest.length > 1 ? rest : [];
 }
 
+/**
+ * The group and widths once `tabId` leaves. A tab that was never in the
+ * group changes nothing, so the widths the user dragged survive closing or
+ * unsplitting an unrelated tab.
+ */
+export function leaveSplit(
+  s: { splitGroup: string[]; splitWidths: number[] },
+  tabId: string,
+): { splitGroup: string[]; splitWidths: number[] } {
+  if (!s.splitGroup.includes(tabId)) return { splitGroup: s.splitGroup, splitWidths: s.splitWidths };
+  return { splitGroup: pruneSplit(s.splitGroup, tabId), splitWidths: [] };
+}
+
 export interface SplitsSlice {
   /**
    * Tabs shown side by side, in strip order; empty when nothing is split.
@@ -52,7 +65,7 @@ export const createSplitsSlice: Slice<SplitsSlice> = (set) => ({
       };
     }),
 
-  unsplit: (tabId) => set((s) => ({ splitGroup: pruneSplit(s.splitGroup, tabId), splitWidths: [] })),
+  unsplit: (tabId) => set((s) => leaveSplit(s, tabId)),
 
   setSplitWidths: (widths) => set({ splitWidths: widths }),
 });
