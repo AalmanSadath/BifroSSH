@@ -539,8 +539,15 @@ async fn mkdir_rename_and_delete_over_the_wire() {
     assert!(!root.join("new.txt").exists());
 
     std::fs::write(root.join("made/inner.txt"), b"x").unwrap();
+    // A link, which a copy skips, and a name a copy refuses: both have to
+    // go for the directory to, and the link's target has to stay.
+    std::fs::create_dir(root.join("kept")).unwrap();
+    std::fs::write(root.join("kept/target.txt"), b"x").unwrap();
+    std::os::unix::fs::symlink(root.join("kept"), root.join("made/link")).unwrap();
+    std::fs::write(root.join("made/back\\slash"), b"x").unwrap();
     delete_remote(&state, "s", &path("made"), true).await.unwrap();
     assert!(!root.join("made").exists(), "a directory is removed with what is in it");
+    assert!(root.join("kept/target.txt").exists(), "a link is removed, never followed");
 }
 
 #[tokio::test]
