@@ -32,8 +32,6 @@ finish-args:
   - --socket=ssh-auth
   # Full home dir access for SFTP local file browser
   - --filesystem=home
-  # Desktop notifications
-  - --talk-name=org.freedesktop.Notifications
   # Local shell tabs run the user's shell on the host through
   # flatpak-spawn --host; the sandbox's own shell has none of their tools
   - --talk-name=org.freedesktop.Flatpak
