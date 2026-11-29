@@ -333,6 +333,10 @@ pub async fn upload_archive(
     }
     let cancelled = cancel.load(Ordering::Relaxed);
     let _ = channel.eof().await;
+    // Let go of the read end first. On a cancel the packer may still be
+    // writing, and with nothing reading the pipe fills and its write blocks
+    // for good; closed, the write fails and the packer returns.
+    drop(reader);
     let packed = packing.await.map_err(|e| anyhow!("The packer stopped: {e}"))?;
 
     let (status, stderr) = drain_exec(&mut channel).await;
