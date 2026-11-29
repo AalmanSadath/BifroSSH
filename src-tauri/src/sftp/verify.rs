@@ -184,19 +184,19 @@ async fn digests_of(
     match side {
         Side::Local(path) => {
             let root = PathBuf::from(*path);
-            let rels = rels.to_vec();
-            let stop = cancel.load(Ordering::Relaxed);
-            tokio::task::spawn_blocking(move || {
-                let mut out = HashMap::new();
-                if stop { return Ok(out); }
-                for rel in rels {
-                    let at = if rel.is_empty() { root.clone() } else { root.join(&rel) };
-                    out.insert(rel, digest_file(&at, None)?);
-                }
-                Ok(out)
-            })
-            .await
-            .map_err(|e| anyhow!("The checksum stopped: {e}"))?
+            let mut out = HashMap::new();
+            // One file per blocking task, with the cancel flag read between
+            // them: it is borrowed, so it cannot go to the thread, and read
+            // once up front it could not stop a tree of large files.
+            for rel in rels {
+                if cancel.load(Ordering::Relaxed) { break; }
+                let at = if rel.is_empty() { root.clone() } else { root.join(rel) };
+                let digest = tokio::task::spawn_blocking(move || digest_file(&at, None))
+                    .await
+                    .map_err(|e| anyhow!("The checksum stopped: {e}"))??;
+                out.insert(rel.clone(), digest);
+            }
+            Ok(out)
         }
         Side::Remote { session_id, path } => {
             let opener = get_opener(sftp_state, session_id).await?;
@@ -230,15 +230,23 @@ async fn remote_digests_of(
     let mut digests = HashMap::new();
     for line in digest_lines(&out) {
         let (path, digest) = line?;
-        // Keyed the way the caller asked: relative to the root it named.
-        let rel = if path == root {
-            String::new()
-        } else {
-            path.strip_prefix(&format!("{root}/")).unwrap_or("").to_string()
-        };
-        digests.insert(rel, digest.to_string());
+        digests.insert(rel_under(root, &path), digest.to_string());
     }
     Ok(digests)
+}
+
+/// A path `join_rel` made, back as the relative path it was made from: the
+/// key the caller asked by. The root's trailing slash is dropped first, as
+/// `join_rel` drops it, so `/` and `dir/` give `x` for `/x` and `dir/x`
+/// rather than nothing.
+fn rel_under(root: &str, path: &str) -> String {
+    if path == root {
+        return String::new();
+    }
+    path.strip_prefix(root.trim_end_matches('/'))
+        .and_then(|rest| rest.strip_prefix('/'))
+        .unwrap_or("")
+        .to_string()
 }
 
 /// A path relative to a remote root, joined the way the far end spells it.
@@ -375,7 +383,7 @@ pub(super) fn parse_digests(out: &str, name: &str) -> Result<Digests> {
     let mut digests = Digests::new();
     for line in digest_lines(out) {
         let (path, digest) = line?;
-        let path = path.strip_prefix("./").unwrap_or(path);
+        let path = path.strip_prefix("./").unwrap_or(&path);
         if crate::sftp::transfer::is_part(path) {
             continue;
         }
@@ -420,6 +428,33 @@ fn shown(rel: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// coreutils escapes a name holding a backslash or a newline and marks
+    /// the line with a leading backslash; the name comes back as it was.
+    #[test]
+    fn an_escaped_name_is_read_back_as_itself() {
+        let d = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        let out = format!("{d}  /srv/plain\n\\{d}  /srv/a\\\\b\n\\{d}  /srv/two\\nlines\n");
+        let got: Vec<(String, String)> = digest_lines(&out)
+            .map(|l| l.map(|(p, d)| (p.into_owned(), d.to_string())))
+            .collect::<Result<_>>()
+            .unwrap();
+        assert_eq!(got, vec![
+            ("/srv/plain".to_string(), d.to_string()),
+            ("/srv/a\\b".to_string(), d.to_string()),
+            ("/srv/two\nlines".to_string(), d.to_string()),
+        ]);
+        assert!(digest_lines(&format!("\\{d}  /srv/bad\\q")).next().unwrap().is_err());
+    }
+
+    #[test]
+    fn a_digest_is_keyed_by_the_path_it_was_asked_for() {
+        for root in ["/", "/srv/data", "/srv/data/", "dir/"] {
+            for rel in ["", "x", "a/b.txt"] {
+                assert_eq!(rel_under(root, &join_rel(root, rel)), rel, "root {root:?}, rel {rel:?}");
+            }
+        }
+    }
 
     fn d(pairs: &[(&str, &str)]) -> Digests {
         pairs.iter().map(|(r, h)| (r.to_string(), h.to_string())).collect()

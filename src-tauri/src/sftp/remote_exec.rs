@@ -11,6 +11,7 @@ use anyhow::{anyhow, Context, Result};
 use russh::ChannelMsg;
 
 use super::ChannelOpener;
+use std::borrow::Cow;
 
 /// How much of a command's output is kept. The commands run here print a
 /// line per path at most, so a server sending more than this is not
@@ -153,15 +154,47 @@ pub(super) fn sha256sum_command<'a>(paths: impl IntoIterator<Item = &'a str>) ->
 /// it cd'd into, and one wants it as given. Blank lines are skipped; a line
 /// in any other shape is the error, because a server that answers something
 /// else has not run the command that was asked for.
-pub(super) fn digest_lines(out: &str) -> impl Iterator<Item = Result<(&str, &str)>> {
+///
+/// A path holding a backslash or a line break is escaped: the line starts
+/// with a backslash, and in the path a doubled one stands for a backslash,
+/// `\n` for a newline and `\r` for a carriage return. It is unescaped here, so it is the path
+/// that was asked about rather than one that matches nothing.
+pub(super) fn digest_lines(out: &str) -> impl Iterator<Item = Result<(Cow<'_, str>, &str)>> {
     out.lines().filter_map(|line| {
         let line = line.trim_end_matches('\r');
         if line.is_empty() {
             return None;
         }
+        let (escaped, line) = match line.strip_prefix('\\') {
+            Some(rest) => (true, rest),
+            None => (false, line),
+        };
         Some(match line.split_once("  ") {
-            Some((digest, path)) => Ok((path, digest)),
+            Some((digest, path)) if escaped => unescape(path)
+                .map(|path| (Cow::Owned(path), digest))
+                .ok_or_else(|| anyhow!("Could not read what sha256sum said: {line}")),
+            Some((digest, path)) => Ok((Cow::Borrowed(path), digest)),
             None => Err(anyhow!("Could not read what sha256sum said: {line}")),
         })
     })
+}
+
+/// Undoes coreutils' escaping of a file name; None for an escape it does
+/// not write.
+fn unescape(path: &str) -> Option<String> {
+    let mut out = String::with_capacity(path.len());
+    let mut chars = path.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        out.push(match chars.next()? {
+            '\\' => '\\',
+            'n' => '\n',
+            'r' => '\r',
+            _ => return None,
+        });
+    }
+    Some(out)
 }
