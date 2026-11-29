@@ -350,14 +350,33 @@ impl FileSide for Remote {
         Ok(out)
     }
 
-    /// The remove comes first because SSH_FXP_RENAME does not replace: an
-    /// OpenSSH server refuses the rename outright when the target is there.
+    /// SSH_FXP_RENAME does not replace: an OpenSSH server refuses the
+    /// rename outright when the target is there. The target used to be
+    /// removed first, which lost it whenever the rename then failed. It is
+    /// now moved aside, and removed only once the rename has worked, or put
+    /// back if it has not.
     async fn rename(&self, from: &str, to: &str) -> Result<()> {
         let sftp = self.sftp.lock().await;
-        let _ = sftp.remove_file(to).await;
-        sftp.rename(from.to_string(), to.to_string())
-            .await
-            .with_context(|| format!("renaming {from} to {to}"))
+        let context = || format!("renaming {from} to {to}");
+        if sftp.rename(from.to_string(), to.to_string()).await.is_ok() {
+            return Ok(());
+        }
+        let aside = format!("{to}.bifrossh-old-{}", uuid::Uuid::new_v4().simple());
+        if sftp.rename(to.to_string(), aside.clone()).await.is_err() {
+            // Nothing there to be in the way, so the first failure was the
+            // real one: asked again for its error.
+            return sftp.rename(from.to_string(), to.to_string()).await.with_context(context);
+        }
+        match sftp.rename(from.to_string(), to.to_string()).await {
+            Ok(()) => {
+                let _ = sftp.remove_file(aside).await;
+                Ok(())
+            }
+            Err(e) => {
+                let _ = sftp.rename(aside, to.to_string()).await;
+                Err(e).with_context(context)
+            }
+        }
     }
 
     // Dropping a russh_sftp File sends the CLOSE without waiting for it, and
