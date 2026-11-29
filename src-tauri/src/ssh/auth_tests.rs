@@ -17,8 +17,6 @@ use tokio::sync::Mutex;
 
 #[cfg(unix)]
 use base64::Engine as _;
-#[cfg(unix)]
-use russh::keys::PublicKey;
 
 use super::auth::{keyboard_interactive, AuthPrompter};
 #[cfg(unix)]
@@ -405,9 +403,9 @@ impl server::Handler for PubkeyServer {
     async fn auth_publickey(
         &mut self,
         _user: &str,
-        key: &PublicKey,
+        key: server::VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
-        let blob = crate::hostkeys::blob(key);
+        let blob = crate::hostkeys::blob(key.public_key);
         self.offered.lock().await.push(hex(&blob));
         if blob == *self.accepted {
             Ok(Auth::Accept)
