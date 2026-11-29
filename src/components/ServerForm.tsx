@@ -24,6 +24,7 @@ import KeyCreateDrawer from './KeyCreateDrawer';
 import TagInput from './TagInput';
 import { tagNames } from '../hosts';
 import { isAndroid } from '../platform';
+import { useOnLock } from '../hooks/useOnLock';
 
 interface Props {
   server: Server | null;
@@ -41,6 +42,8 @@ export default function ServerForm({ server, onClose, onDelete }: Props) {
   const [identityId, setIdentityId] = useState(server?.identity_id ?? '');
   const [username, setUsername] = useState(server?.username ?? '');
   const [password, setPassword] = useState('');
+  // The password may be the stored one, read from the keychain below.
+  useOnLock(onClose);
 
   // Mount only, and deliberately so: this fills the box with what is already
   // stored, and re-running it when the prop changes would put the saved

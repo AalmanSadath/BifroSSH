@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import * as ipc from '../ipc';
 import { useAppStore, reportFailure } from '../store/appStore';
 import { useCopy } from './shared/useCopy';
@@ -9,6 +9,7 @@ import ConfirmModal from './shared/ConfirmModal';
 import ContextMenu from './shared/ContextMenu';
 import KeyCertificate from './KeyCertificate';
 import KeyCreateDrawer from './KeyCreateDrawer';
+import { useOnLock } from '../hooks/useOnLock';
 import AutoTextarea from './shared/AutoTextarea';
 import Drawer from './shared/Drawer';
 import PassphraseInput from './shared/PassphraseInput';
@@ -78,27 +79,39 @@ export default function KeychainPanel() {
   /** What the certificate field says is wrong; the save waits until it is fixed or cleared. */
   const [certProblem, setCertProblem] = useState('');
 
+  // Which read of a key's content is current. The drawer can be opened on
+  // another key, or closed, while one is in flight, and a read that lands
+  // late put the first key's PEM and passphrase in the second key's form,
+  // where Save wrote them over it.
+  const editKeyReq = useRef(0);
+
   async function handleOpenEditKey(key: { id: string; name: string; certificate?: string | null }) {
+    const req = ++editKeyReq.current;
     setEditKeyId(key.id);
     setEditKeyName(key.name);
     setEditKeyCert(key.certificate ?? '');
     setEditKeyPrivate('');
     setEditKeyPublic(null);
+    setEditKeyPassphrase('');
     setEditKeyError('');
     setEditKeyLoading(true);
     try {
       const content = await getKeyContent(key.id);
+      if (req !== editKeyReq.current) return;
       setEditKeyPrivate(content.private_pem);
       setEditKeyPublic(content.public_openssh ?? null);
       setEditKeyPassphrase(content.passphrase ?? '');
     } catch (err) {
+      if (req !== editKeyReq.current) return;
       setEditKeyError(String(err));
     } finally {
-      setEditKeyLoading(false);
+      if (req === editKeyReq.current) setEditKeyLoading(false);
     }
   }
 
   function closeEditKey() {
+    editKeyReq.current++;
+    setEditKeyLoading(false);
     setEditKeyId(null);
     setEditKeyName('');
     setEditKeyPrivate('');
@@ -107,6 +120,15 @@ export default function KeychainPanel() {
     setEditKeyError('');
     setEditKeyCert('');
   }
+
+  // The edit drawer holds a decrypted private key and its passphrase, the
+  // identity form a password, and a create drawer whatever is being typed.
+  useOnLock(() => {
+    closeEditKey();
+    setShowIdForm(false);
+    setIdPassword('');
+    setKeyDrawer(null);
+  });
 
   async function handleSaveEditKey(e: React.FormEvent) {
     e.preventDefault();

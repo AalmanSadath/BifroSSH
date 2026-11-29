@@ -89,6 +89,13 @@ describe('clearForLock', () => {
     expect(s.settings).toBe(settings);
     expect(s.sessions.map((t) => t.tab_id)).toEqual(['t1']);
   });
+
+  it('counts each lock, for the forms that let go of secrets on one', () => {
+    const before = useAppStore.getState().lockCount;
+    useAppStore.getState().clearForLock();
+    useAppStore.getState().clearForLock();
+    expect(useAppStore.getState().lockCount).toBe(before + 2);
+  });
 });
 
 describe('deleting hosts and identities', () => {

@@ -16,6 +16,12 @@ export interface AppSlice {
    * the lock and come back with it.
    */
   clearForLock: () => void;
+  /**
+   * How many times the vault has locked this run. Forms holding a password
+   * or a decrypted key watch it (`useOnLock`) and let go of what they hold,
+   * since a lock with sessions open leaves the app mounted under the overlay.
+   */
+  lockCount: number;
 
   /** The last action that failed with nobody to tell; see `reportFailure`. */
   actionError: string | null;
@@ -45,7 +51,8 @@ export const createAppSlice: Slice<AppSlice> = (set, get) => ({
     // The retries stop too: a locked vault has no credentials to
     // reconnect with, and every attempt would fail on the way to the
     // attempt limit.
-    set({ servers: [], identities: [], keys: [], portForwardings: [], codeprints: [], retryingTabIds: new Set(), hostProbes: {} }),
+    set((s) => ({ servers: [], identities: [], keys: [], portForwardings: [], codeprints: [], retryingTabIds: new Set(), hostProbes: {}, lockCount: s.lockCount + 1 })),
+  lockCount: 0,
 
   actionError: null,
   setActionError: (message) => {
