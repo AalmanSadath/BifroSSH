@@ -216,26 +216,43 @@ where
 
 // ── Proxy ─────────────────────────────────────────────────────────────────────
 
-/// Relays a channel to a local stream, both ways, until either side is done.
+/// Relays a channel to a local stream, both ways, until both sides are done.
 /// A TCP connection for a tunnel; X11 forwarding hands it a display's socket.
+///
+/// Each direction ends on its own. A client that sends a request and then
+/// shuts down its write side is still waiting for the answer, so an EOF from
+/// the local side is passed on as the channel's EOF and the server's data is
+/// still relayed until it, too, is done.
 pub(crate) async fn proxy_channel<S: AsyncRead + AsyncWrite + Unpin>(stream: S, mut channel: Channel<Msg>) {
     let (mut r, mut w) = tokio::io::split(stream);
     let mut buf = vec![0u8; 32768];
+    let mut local_open = true;
+    let mut remote_open = true;
     loop {
         tokio::select! {
-            n = r.read(&mut buf) => match n {
-                Ok(0) | Err(_) => { let _ = channel.eof().await; break; }
+            n = r.read(&mut buf), if local_open => match n {
+                Ok(0) | Err(_) => {
+                    let _ = channel.eof().await;
+                    local_open = false;
+                    if !remote_open { break; }
+                }
                 Ok(n) => { if channel.data(&buf[..n]).await.is_err() { break; } }
             },
             msg = channel.wait() => match msg {
                 Some(ChannelMsg::Data { ref data }) => {
                     if w.write_all(data.as_ref()).await.is_err() { break; }
                 }
-                Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) | None => break,
+                Some(ChannelMsg::Eof) => {
+                    let _ = w.shutdown().await;
+                    remote_open = false;
+                    if !local_open { break; }
+                }
+                Some(ChannelMsg::Close) | None => break,
                 _ => {}
             },
         }
     }
+    let _ = channel.close().await;
 }
 
 // ── Tunnel starters ───────────────────────────────────────────────────────────
@@ -256,7 +273,11 @@ pub async fn start_tunnel(pf_id: String, params: TunnelParams, state: Arc<Tunnel
 // ── Listening tunnels (-L and -D) ─────────────────────────────────────────────
 
 /// A shared SSH connection that accepted connections open channels on.
-type SharedHandle = Arc<Mutex<client::Handle<VerifyingHandler>>>;
+///
+/// No lock around it: every method used here takes `&self`, and a lock held
+/// across `channel_open_direct_tcpip` queued each new connection behind the
+/// one before it, and the liveness tick and a stop behind both.
+type SharedHandle = Arc<client::Handle<VerifyingHandler>>;
 
 /// Binds a local port and serves every connection that arrives on it.
 ///
@@ -279,7 +300,7 @@ where
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     let handle: SharedHandle =
-        Arc::new(Mutex::new(connect_tunnel(&base, VerifyingHandler::new).await?));
+        Arc::new(connect_tunnel(&base, VerifyingHandler::new).await?);
     let listener = TcpListener::bind(format!("{}:{}", base.bind_address, local_port)).await?;
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
 
@@ -296,7 +317,7 @@ where
                 biased;
                 _ = &mut stop_rx => break,
                 _ = tick.tick() => {
-                    if handle.lock().await.is_closed() {
+                    if handle.is_closed() {
                         dropped = true;
                         break;
                     }
@@ -309,7 +330,7 @@ where
                 },
             }
         }
-        let _ = handle.lock().await.disconnect(Disconnect::ByApplication, "", "en").await;
+        let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
         if dropped {
             report_dropped(&state, &base.sec, pf_id).await;
         }
@@ -330,8 +351,6 @@ async fn local_tunnel(
         let dest_host = dest_host.clone();
         async move {
             let ch = handle
-                .lock()
-                .await
                 .channel_open_direct_tcpip(&dest_host, dest_port, "127.0.0.1", 0)
                 .await;
             if let Ok(ch) = ch {
@@ -402,8 +421,6 @@ async fn dynamic_tunnel(
                 return;
             };
             let ch = handle
-                .lock()
-                .await
                 .channel_open_direct_tcpip(&host, port as u32, "127.0.0.1", 0)
                 .await;
             if crate::socks5::reply(&mut stream, ch.is_ok()).await.is_err() {
