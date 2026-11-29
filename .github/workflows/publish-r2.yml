@@ -39,6 +39,8 @@ jobs:
     steps:
       # For the scripts, not the source.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Fails rather than skips. A release that went out with the repositories
       # quietly left behind is worse than one that stops here, because nobody
@@ -70,11 +72,17 @@ jobs:
           # RCLONE_VERSION would be read as --version and every call would die
           # parsing it as a boolean.
           version=v1.75.0
+          # Checked against the hash published in that release's SHA256SUMS:
+          # this job holds the R2 and Cloudflare credentials, and a binary
+          # swapped on the download server would run with them. A new
+          # version needs its hash here too.
+          sha256=aa2804e08f48250e71009c727124b6341cd0288465804a9a09d14663cabafbaa
           # Pinned rather than apt's: an rclone whose defaults moved under us
           # is indistinguishable from a bug here when the bucket starts
           # refusing uploads.
           curl -fsSL -o /tmp/rclone.zip \
             "https://downloads.rclone.org/${version}/rclone-${version}-linux-amd64.zip"
+          echo "${sha256}  /tmp/rclone.zip" | sha256sum -c -
           unzip -q /tmp/rclone.zip -d /tmp
           sudo install -m755 "/tmp/rclone-${version}-linux-amd64/rclone" /usr/local/bin/rclone
           rclone version
@@ -116,8 +124,11 @@ jobs:
           RETENTION: ${{ vars.RETENTION }}
         run: .github/scripts/repo/purge.sh site
 
+      # Through env rather than spliced into the script: the version comes
+      # from the calling workflow, and backfill reads it from the bucket.
       - name: Verify over the public URL
         env:
           R2_PUBLIC_BASE: ${{ vars.R2_PUBLIC_BASE }}
           RETENTION: ${{ vars.RETENTION }}
-        run: .github/scripts/repo/verify.sh "${{ inputs.version }}"
+          VERSION: ${{ inputs.version }}
+        run: .github/scripts/repo/verify.sh "$VERSION"

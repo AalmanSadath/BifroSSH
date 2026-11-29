@@ -43,13 +43,19 @@ jobs:
       # gnome-50 matches `runtime-version: '50'` in the manifest. Bumping one
       # without the other means the SDK that builds the app is not the runtime
       # it runs against.
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      #
+      # By digest, as the actions are by SHA: the container runs privileged
+      # and builds what is shipped, so a tag moved under it would change the
+      # release without a commit here. To update, look up the digest gnome-50
+      # points at now (docker buildx imagetools inspect <image>:gnome-50).
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50@sha256:78d76be2bc92dec9f793c5183e3a0fe0b6b04c2827d8ed2c5425d9643b5eab98
       options: --privileged
 
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
           # The repository is assembled at the workspace root, so the source
           # tree gets its own directory. The manifest's `type: dir, path: ..`
           # copies everything under here, and the built repository beside it

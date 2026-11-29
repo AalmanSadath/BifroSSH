@@ -39,6 +39,8 @@ jobs:
       desktop: ${{ steps.check.outputs.desktop }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Check the tag matches the Android version
         id: check
@@ -52,7 +54,7 @@ jobs:
             echo "::error::tauri.android.conf.json has no X.Y.Z version (got '$version')"
             exit 1
           fi
-          if [ "${{ github.ref_type }}" = "tag" ]; then
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             tag_ver="${GITHUB_REF_NAME#android-v}"
             echo "git tag: $tag_ver"
             if [ "$tag_ver" != "$version" ]; then
