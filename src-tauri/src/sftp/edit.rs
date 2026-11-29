@@ -66,7 +66,10 @@ pub async fn open_remote(
 
     let dir = private_dir_in(&edit_base()?)?;
 
-    let summary = download_path(&Silent, &sftp_state, "edit", &session_id, &remote_path, &dir.to_string_lossy(), Conflict::Overwrite).await?;
+    // Its own id: two files opened at once would otherwise share one cancel
+    // slot, and the first to finish would clear the other's.
+    let transfer_id = format!("edit-{}", uuid::Uuid::new_v4().simple());
+    let summary = download_path(&Silent, &sftp_state, &transfer_id, &session_id, &remote_path, &dir.to_string_lossy(), Conflict::Overwrite).await?;
     if summary.cancelled {
         let _ = std::fs::remove_dir_all(&dir);
         return Ok(());
