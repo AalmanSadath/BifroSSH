@@ -1,7 +1,7 @@
 //! Creating, renaming and deleting, on either side.
 
 use super::*;
-use super::listing::collect_remote_tree;
+use super::listing::collect_remote_tree_for_delete;
 use super::session::get_session;
 
 use anyhow::{Context, Result};
@@ -12,7 +12,9 @@ pub fn create_local_dir(path: &str) -> Result<()> {
 }
 
 pub fn delete_local(path: &str) -> Result<()> {
-    let meta = std::fs::metadata(path).with_context(|| path.to_string())?;
+    // Not followed: a link is removed as itself, and one whose target has
+    // gone can still be removed at all.
+    let meta = std::fs::symlink_metadata(path).with_context(|| path.to_string())?;
     if meta.is_dir() {
         std::fs::remove_dir_all(path)
     } else {
@@ -41,7 +43,7 @@ pub async fn delete_remote(
     // remove_dir only works on an empty directory, so the tree has to come out
     // from the leaves upwards. The walk records a directory before its
     // descendants, so reversing the directory list deletes children first.
-    let (items, _skipped) = collect_remote_tree(&sftp_arc, path).await?;
+    let items = collect_remote_tree_for_delete(&sftp_arc, path).await?;
     let sftp = sftp_arc.lock().await;
 
     for item in items.iter().filter(|i| !i.is_dir) {

@@ -338,6 +338,25 @@ pub(super) async fn collect_remote_tree(
     sftp_arc: &Arc<Mutex<SftpSession>>,
     root: &str,
 ) -> Result<(Vec<TreeItem>, u32)> {
+    walk_remote_tree(sftp_arc, root, false).await
+}
+
+/// Everything under `root` that has to go for `root` itself to be removed:
+/// links included, as entries of their own that are never followed, and
+/// names a copy would refuse, since one is never written anywhere here.
+/// Anything left out would leave the directory not empty.
+pub(super) async fn collect_remote_tree_for_delete(
+    sftp_arc: &Arc<Mutex<SftpSession>>,
+    root: &str,
+) -> Result<Vec<TreeItem>> {
+    Ok(walk_remote_tree(sftp_arc, root, true).await?.0)
+}
+
+async fn walk_remote_tree(
+    sftp_arc: &Arc<Mutex<SftpSession>>,
+    root: &str,
+    for_delete: bool,
+) -> Result<(Vec<TreeItem>, u32)> {
     let mut items = Vec::new();
     let mut skipped = 0u32;
     let mut queue: Vec<(String, String, usize)> = vec![(root.to_string(), String::new(), 0)];
@@ -355,7 +374,14 @@ pub(super) async fn collect_remote_tree(
             // Counted rather than refused: one unusable name should not cost
             // the user the rest of a directory they asked for, which is how
             // symlinks are already handled below.
-            if !is_safe_name(&name) {
+            // A delete only has to name the entry to the server, so only a
+            // name that is not one entry at all is passed over.
+            let usable = if for_delete {
+                !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\0')
+            } else {
+                is_safe_name(&name)
+            };
+            if !usable {
                 skipped += 1;
                 continue;
             }
@@ -363,7 +389,12 @@ pub(super) async fn collect_remote_tree(
             let file_type = entry.file_type();
 
             if file_type.is_symlink() {
-                skipped += 1;
+                if for_delete {
+                    // Removed as the link it is, never followed.
+                    items.push(TreeItem { rel: child_rel, is_dir: false, size: 0 });
+                } else {
+                    skipped += 1;
+                }
             } else if file_type.is_dir() {
                 items.push(TreeItem { rel: child_rel.clone(), is_dir: true, size: 0 });
                 queue.push((join_remote(&dir, &name), child_rel, depth + 1));
