@@ -1,0 +1,17 @@
+# Keeps the SHA-pinned actions current. Every `uses:` is pinned to a commit,
+# which nothing else would ever move, so a fixed action would otherwise stay
+# unfixed here.
+#
+# Cargo and npm are left out on purpose: each bump has to regenerate
+# flatpak/cargo-sources.json or node-sources.json, which only runs locally,
+# so a Dependabot pull request for either would fail "Vendored sources"
+# every time. Those are updated by hand with the generators.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
