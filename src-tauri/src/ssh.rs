@@ -175,6 +175,19 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
+/// How long the start of a possible sudo marker is held back with nothing
+/// more arriving before it is shown as ordinary output.
+const SUDO_HOLD: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// How many bytes at the end of `haystack` could be the start of `needle`,
+/// the rest of which has not arrived yet.
+fn partial_suffix(haystack: &[u8], needle: &[u8]) -> usize {
+    (1..needle.len().min(haystack.len() + 1))
+        .rev()
+        .find(|&k| haystack.ends_with(&needle[..k]))
+        .unwrap_or(0)
+}
+
 impl SessionOutput {
     pub fn new(app: AppHandle, sid: String, attach: Arc<Mutex<Attach>>, log: Option<std::fs::File>) -> Self {
         SessionOutput {
@@ -602,6 +615,10 @@ pub async fn connect_ssh(
         // command waits for a gap in the greeting, and goes anyway if a
         // server says nothing at all.
         let mut quiet_since: Option<tokio::time::Instant> = None;
+        // The end of the output, held back while it could be the first part
+        // of the sudo marker. A marker split across two packets was flushed
+        // half at a time, never matched, and left the tab at a silent prompt.
+        let mut sudo_held: Vec<u8> = Vec::new();
         let shell_at = tokio::time::Instant::now();
         // Set when the startup command goes out, to take its echo back out of
         // the output. Given up on after a moment, whether the echo was found
@@ -663,6 +680,8 @@ pub async fn connect_ssh(
                         | ChannelMsg::ExtendedData { ref data, .. } => {
                             let was_empty = out.buf.is_empty();
                             quiet_since = Some(tokio::time::Instant::now());
+                            // Came before this packet, so it goes first.
+                            out.buf.append(&mut sudo_held);
                             match echo.as_mut() {
                                 Some((filter, _)) => filter.feed(data.as_ref(), &mut out.buf),
                                 None => out.buf.extend_from_slice(data.as_ref()),
@@ -678,6 +697,9 @@ pub async fn connect_ssh(
                                         break;
                                     }
                                 }
+                            } else if let Some(s) = sudo.as_ref() {
+                                let keep = partial_suffix(&out.buf, &s.marker);
+                                sudo_held = out.buf.split_off(out.buf.len() - keep);
                             }
                             if was_empty || out.buf.len() >= 8192 {
                                 out.flush().await;
@@ -688,10 +710,12 @@ pub async fn connect_ssh(
                         // left before the status arrived, so a typed exit
                         // was reported as a dropped connection.
                         ChannelMsg::Eof => {
+                            out.buf.append(&mut sudo_held);
                             out.flush().await;
                             eof_at.get_or_insert_with(tokio::time::Instant::now);
                         }
                         ChannelMsg::Close => {
+                            out.buf.append(&mut sudo_held);
                             out.flush().await;
                             break;
                         }
@@ -703,6 +727,12 @@ pub async fn connect_ssh(
                     }
                 }
                 _ = flush_tick.tick() => {
+                    // Held for a marker that has not come: let it out once
+                    // the server has gone quiet, so a sudo that never asks
+                    // does not keep the end of its output back.
+                    if !sudo_held.is_empty() && quiet_since.is_some_and(|t| t.elapsed() >= SUDO_HOLD) {
+                        out.buf.append(&mut sudo_held);
+                    }
                     out.flush().await;
                     if startup.is_some()
                         && (quiet_since.is_some_and(|t| t.elapsed() >= SETTLE)
@@ -750,6 +780,18 @@ pub async fn connect_ssh(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_start_of_a_marker_is_held_until_the_rest_arrives() {
+        let marker = b"\x1b]7770;bifrossh-sudo-abc\x07";
+        assert_eq!(partial_suffix(b"output", marker), 0);
+        assert_eq!(partial_suffix(b"output\x1b", marker), 1);
+        assert_eq!(partial_suffix(b"output\x1b]7770;bif", marker), 10);
+        assert_eq!(partial_suffix(b"\x1b]7770;", marker), 7);
+        assert_eq!(partial_suffix(b"", marker), 0);
+        // The whole marker is a match, not a part of one.
+        assert_eq!(partial_suffix(marker, marker), 0);
+    }
 
     /// `sz` and `rz` announce themselves with this; what came before it is
     /// terminal output and is kept.
