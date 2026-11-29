@@ -35,6 +35,8 @@ jobs:
     steps:
       # For the scripts, not the source.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Pick the releases
         id: pick
@@ -47,6 +49,12 @@ jobs:
         run: |
           set -euo pipefail
           current="$(curl -fsS "${R2_PUBLIC_BASE%/}/published-version?fresh=$(date +%s)")"
+          # Read from the bucket and handed on as an output, so it is held to
+          # the shape of a version before anything downstream uses it.
+          if ! [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::the bucket's published-version is not a version"
+            exit 1
+          fi
           echo "the repositories serve $current"
           if [ -n "$VERSIONS" ]; then
             tr -s ' ' '\n' <<< "$VERSIONS" | grep . > versions
