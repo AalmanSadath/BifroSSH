@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as ipc from '../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import type { SshConfigHost, SshConfigScan, SshConfigImportResult } from '../types';
 import Modal from './shared/Modal';
@@ -9,7 +10,7 @@ interface Props {
 }
 
 export default function SshConfigImport({ onClose }: Props) {
-  const { loadAll } = useAppStore();
+  const { loadAll } = useAppStore(useShallow((s) => ({ loadAll: s.loadAll })));
   const [scan, setScan] = useState<SshConfigScan | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');

@@ -3,6 +3,7 @@ import * as ipc from '../ipc';
 import { localStyle } from '../paths';
 import PassphraseInput from './shared/PassphraseInput';
 import FilePickerModal from './FilePickerModal';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import type { ImportOptions, ImportReport, MergePlan, TransferCounts } from '../types';
 import Modal from './shared/Modal';
@@ -32,7 +33,7 @@ const CATEGORIES: { id: Category; label: string; counts?: keyof TransferCounts }
  * edits. Settings are the one wholesale overwrite, and are off by default.
  */
 export default function ImportDataModal({ onClose }: Props) {
-  const { loadAll } = useAppStore();
+  const { loadAll } = useAppStore(useShallow((s) => ({ loadAll: s.loadAll })));
   const [path, setPath] = useState('');
   const [picking, setPicking] = useState(false);
   const [passphrase, setPassphrase] = useState('');

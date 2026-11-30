@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import AppearanceSection from './settings/AppearanceSection';
 import TerminalSection from './settings/TerminalSection';
@@ -64,7 +65,7 @@ function SectionBody({ section }: { section: SettingsSection }) {
  * drawer's Settings always arrives at the list.
  */
 function AndroidSettings() {
-  const { settingsSection, openSettings, closeSettingsSection } = useAppStore();
+  const { settingsSection, openSettings, closeSettingsSection } = useAppStore(useShallow((s) => ({ settingsSection: s.settingsSection, openSettings: s.openSettings, closeSettingsSection: s.closeSettingsSection })));
   useBackClose(settingsSection ? closeSettingsSection : undefined);
   useEffect(() => closeSettingsSection, [closeSettingsSection]);
 
@@ -124,7 +125,7 @@ export default function SettingsPanel() {
 }
 
 function DesktopSettings() {
-  const { settingsSection: chosen, openSettings } = useAppStore();
+  const { settingsSection: chosen, openSettings } = useAppStore(useShallow((s) => ({ settingsSection: s.settingsSection, openSettings: s.openSettings })));
   const settingsSection = chosen ?? 'appearance';
 
   return (

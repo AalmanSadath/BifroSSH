@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCopy } from './shared/useCopy';
 import { useHint } from './shared/useHint';
 import * as ipc from '../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, reportFailure } from '../store/appStore';
 import type { HostKeyPolicy, KnownHostEntry } from '../types';
 import ConfirmModal from './shared/ConfirmModal';
@@ -24,7 +25,7 @@ function label(entry: KnownHostEntry) {
 }
 
 export default function KnownHostsPanel() {
-  const { settings, saveSettings } = useAppStore();
+  const { settings, saveSettings } = useAppStore(useShallow((s) => ({ settings: s.settings, saveSettings: s.saveSettings })));
   const hint = useHint();
   const [hosts, setHosts] = useState<KnownHostEntry[]>([]);
   const [error, setError] = useState<string | null>(null);

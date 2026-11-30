@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as ipc from '../../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, reportFailure } from '../../store/appStore';
 import NumberSetting from '../shared/NumberSetting';
 import { usePatch } from './Picker';
@@ -7,7 +8,7 @@ import { isAndroid } from '../../platform';
 
 /** Timeouts, what comes back on its own, and where a session's log goes. */
 export default function ConnectionSection() {
-  const { settings } = useAppStore();
+  const { settings } = useAppStore(useShallow((s) => ({ settings: s.settings })));
   const patch = usePatch();
   // The folder in use, asked from the backend so a default path is shown
   // rather than an empty box.

@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, resolveAccent, resolveAppTheme } from '../../store/appStore';
 import { ColorPickerField } from '../ColorPicker';
 import { Picker, usePatch, type PickerOption } from './Picker';
@@ -35,7 +36,7 @@ const THEME_ACCENTS: Record<'dark' | 'light' | 'amoled', string> = {
 
 /** How the app itself looks; the terminal's own colours are next door. */
 export default function AppearanceSection() {
-  const { settings, systemAppearance } = useAppStore();
+  const { settings, systemAppearance } = useAppStore(useShallow((s) => ({ settings: s.settings, systemAppearance: s.systemAppearance })));
   const patch = usePatch();
   // What the picker should show: the user's colour, else the desktop's,
   // else the one the theme in use has of its own.

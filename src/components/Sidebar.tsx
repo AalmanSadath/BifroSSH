@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import { useHint } from './shared/useHint';
 import { APP, BrandLogo, SETUP, WORK, currentPage, type NavItem } from './navItems';
@@ -12,7 +13,7 @@ import { APP, BrandLogo, SETUP, WORK, currentPage, type NavItem } from './navIte
  * unmounted, so that a collapsed sidebar is still collapsed afterwards.
  */
 export default function Sidebar({ hidden = false }: { hidden?: boolean }) {
-  const { activeTabId, setActiveTab, updateAvailable } = useAppStore();
+  const { activeTabId, setActiveTab, updateAvailable } = useAppStore(useShallow((s) => ({ activeTabId: s.activeTabId, setActiveTab: s.setActiveTab, updateAvailable: s.updateAvailable })));
   const [collapsed, setCollapsed] = useState(false);
   const hint = useHint();
 

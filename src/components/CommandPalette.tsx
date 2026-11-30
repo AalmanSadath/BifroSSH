@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as ipc from '../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import { bySection, rankCommands, type Command } from '../palette';
 import type { Codeprint, SettingsSection } from '../types';
@@ -57,7 +58,7 @@ export default function CommandPalette({ onClose, onCodeprint, onAddHost, onLock
   const {
     servers, sessions, activeTabId, codeprints, setActiveTab, openSession, openInSftp,
     removeSession, toggleBroadcast, toggleLogging, toggleRecording, openLocalShell, checkForUpdates, openSettings,
-  } = useAppStore();
+  } = useAppStore(useShallow((s) => ({ servers: s.servers, sessions: s.sessions, activeTabId: s.activeTabId, codeprints: s.codeprints, setActiveTab: s.setActiveTab, openSession: s.openSession, openInSftp: s.openInSftp, removeSession: s.removeSession, toggleBroadcast: s.toggleBroadcast, toggleLogging: s.toggleLogging, toggleRecording: s.toggleRecording, openLocalShell: s.openLocalShell, checkForUpdates: s.checkForUpdates, openSettings: s.openSettings })));
   useBackClose(onClose);
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);

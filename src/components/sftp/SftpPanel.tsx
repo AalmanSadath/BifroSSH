@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import * as ipc from '../../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/appStore';
 import type { FileEntry } from '../../types';
 import { bookmarksFor, isBookmarked, labelFor } from '../../bookmarks';
@@ -30,7 +31,7 @@ const closeConnectionActions = (onClose: () => void) => (
 );
 
 export default function SftpPanel() {
-  const { servers, sftpRequest, clearSftpRequest, sftpBookmarks, addBookmark, deleteBookmark } = useAppStore();
+  const { servers, sftpRequest, clearSftpRequest, sftpBookmarks, addBookmark, deleteBookmark } = useAppStore(useShallow((s) => ({ servers: s.servers, sftpRequest: s.sftpRequest, clearSftpRequest: s.clearSftpRequest, sftpBookmarks: s.sftpBookmarks, addBookmark: s.addBookmark, deleteBookmark: s.deleteBookmark })));
 
   /**
    * The star, and the row menu's entry. `always` is the row menu, where

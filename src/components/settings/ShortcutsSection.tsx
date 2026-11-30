@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, reportFailure } from '../../store/appStore';
 import {
   ACTIONS,
@@ -18,7 +19,7 @@ const GROUPS: ShortcutAction['group'][] = ['Tabs', 'Window', 'Terminal'];
 
 /** Rebinding the chords in `shortcuts.ts`; the table there is the contract. */
 export default function ShortcutsSection() {
-  const { settings, saveSettings } = useAppStore();
+  const { settings, saveSettings } = useAppStore(useShallow((s) => ({ settings: s.settings, saveSettings: s.saveSettings })));
   const overrides = settings.shortcuts;
   const map = resolve(overrides);
   const conflicts = conflictsIn(map);

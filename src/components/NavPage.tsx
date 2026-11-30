@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import { useBackClose } from '../backStack';
 import { ArrowLeftIcon, ChevronRightIcon } from './shared/icons';
@@ -17,7 +18,7 @@ interface Props {
  * or the edge swipe, returns to exactly that.
  */
 export default function NavPage({ onClose }: Props) {
-  const { activeTabId, setActiveTab, updateAvailable } = useAppStore();
+  const { activeTabId, setActiveTab, updateAvailable } = useAppStore(useShallow((s) => ({ activeTabId: s.activeTabId, setActiveTab: s.setActiveTab, updateAvailable: s.updateAvailable })));
   useBackClose(onClose);
   const current = currentPage(activeTabId);
 

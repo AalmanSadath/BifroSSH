@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/appStore';
 import { UNGROUPED, groupNames, hostSections } from '../../hosts';
 import type { Server } from '../../types';
@@ -27,7 +28,7 @@ interface HostCardProps {
  * button; this one shares its classes so the two look the same.
  */
 export function HostCard({ server, active, dim, badge, onActivate, onClick, onDoubleClick, title }: HostCardProps) {
-  const { identities } = useAppStore();
+  const { identities } = useAppStore(useShallow((s) => ({ identities: s.identities })));
   const user = server.username ?? identities.find((i) => i.id === server.identity_id)?.username ?? 'ssh';
   return (
     <div

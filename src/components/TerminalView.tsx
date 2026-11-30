@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
@@ -10,6 +10,7 @@ import { findPaths } from '../paths';
 import { TERMINAL_ACTIONS, actionFor, resolve as resolveShortcuts } from '../shortcuts';
 import * as ipc from '../ipc';
 import { listen } from '@tauri-apps/api/event';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import { parseMark } from '../activity';
 import { useHint } from './shared/useHint';
@@ -65,7 +66,7 @@ interface SearchOptions {
   regex: boolean;
 }
 
-export default function TerminalView({ tab, visible, focused, header, resizer, width }: Props) {
+function TerminalView({ tab, visible, focused, header, resizer, width }: Props) {
   const { tab_id: tabId, session_id: sessionId, server_id: serverId } = tab;
   const isLocal = tab.kind === 'local';
   /** Inside a container: paths and commands there are not the host's. */
@@ -91,15 +92,34 @@ export default function TerminalView({ tab, visible, focused, header, resizer, w
   sessionIdRef.current = sessionId;
   /** Whether a session has been bound before, so the next one is a reconnect. */
   const boundOnceRef = useRef(false);
-  const { settings, servers, removeSession, markDropped, reconnectSession, stopRetrying, retryingTabIds, sendInput, setActiveTab, sessionThemeOverrides, sessionZoom, zoomSession, customThemes, markActivity } = useAppStore();
+  // Selected, not the whole store: every mounted terminal, hidden ones too,
+  // re-rendered on any change anywhere, an activity mark from another tab
+  // or a probe result included. The per-tab maps are read for this tab only,
+  // so a change to another tab's zoom, theme or retry leaves this one be.
+  const { settings, removeSession, markDropped, reconnectSession, stopRetrying, sendInput, setActiveTab, zoomSession, customThemes, markActivity } = useAppStore(useShallow((s) => ({
+    settings: s.settings,
+    removeSession: s.removeSession,
+    markDropped: s.markDropped,
+    reconnectSession: s.reconnectSession,
+    stopRetrying: s.stopRetrying,
+    sendInput: s.sendInput,
+    setActiveTab: s.setActiveTab,
+    zoomSession: s.zoomSession,
+    customThemes: s.customThemes,
+    markActivity: s.markActivity,
+  })));
+  const server = useAppStore((s) => s.servers.find((sv) => sv.id === serverId));
+  const retrying = useAppStore((s) => s.retryingTabIds.has(tabId));
+  const zoom = useAppStore((s) => s.sessionZoom[tabId]);
+  const themeOverride = useAppStore((s) => s.sessionThemeOverrides[tabId]);
   const hint = useHint();
   // A local shell has no host to read, and no connection to read it over.
   const monitorShown = tab.status !== 'error' && tab.kind !== 'local' && !inContainer
-    && monitorWanted(settings.monitor_bar, servers.find((s) => s.id === serverId));
+    && monitorWanted(settings.monitor_bar, server);
 
   // This tab's own size if it has been zoomed, else the one every terminal
   // uses. Same precedence as the theme override below it.
-  const fontSize = sessionZoom[tabId] ?? settings.font_size;
+  const fontSize = zoom ?? settings.font_size;
 
   // The key handler below is attached once with the terminal; the bindings
   // can change under it, so it reads them through a ref.
@@ -116,9 +136,10 @@ export default function TerminalView({ tab, visible, focused, header, resizer, w
       once-per-tab effect can hand it a getter rather than a stale copy. */
   const highlightStateRef = useRef<HighlightState>({ enabled: false, rules: [], palette: {} });
 
-  const shortcutsRef = useRef(resolveShortcuts(settings.shortcuts));
-  shortcutsRef.current = resolveShortcuts(settings.shortcuts);
-  const retrying = retryingTabIds.has(tabId);
+  // Resolved once per change to the bindings, not on every render.
+  const shortcuts = useMemo(() => resolveShortcuts(settings.shortcuts), [settings.shortcuts]);
+  const shortcutsRef = useRef(shortcuts);
+  shortcutsRef.current = shortcuts;
 
   // The countdown in the dropped banner. Half a second's worth of
   // re-render, and only while a retry is actually pending.
@@ -144,8 +165,7 @@ export default function TerminalView({ tab, visible, focused, header, resizer, w
   const [searchError, setSearchError] = useState<string | null>(null);
 
   function effectiveThemeKey() {
-    if (sessionThemeOverrides[tabId]) return sessionThemeOverrides[tabId];
-    const server = servers.find((s) => s.id === serverId);
+    if (themeOverride) return themeOverride;
     return server?.theme ?? settings.theme;
   }
 
@@ -1125,3 +1145,13 @@ export default function TerminalView({ tab, visible, focused, header, resizer, w
     </div>
   );
 }
+
+/**
+ * Memoised, so App re-rendering does not re-render every terminal with it.
+ * App renders each second while a command runs anywhere, for the tab chips,
+ * and each of those renders went through every mounted terminal. The props
+ * are a tab object that changes only when that tab does, primitives, and a
+ * header and resizer that exist only for panes in a split; outside one they
+ * are undefined, so a plain shallow compare holds.
+ */
+export default memo(TerminalView);

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import * as ipc from '../../ipc';
 import { withConnectLog } from '../../connectLog';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, buildJumpChain, resolveServerAuth } from '../../store/appStore';
 import type { EditEvent, FileEntry, LogEntry, Server } from '../../types';
 import { localStyle, styleFor } from '../../paths';
@@ -24,7 +25,7 @@ import { holdConnection } from '../../heldConnections';
  * asked.
  */
 export function usePane(initialMode: PaneMode) {
-  const { servers, identities } = useAppStore();
+  const { servers, identities } = useAppStore(useShallow((s) => ({ servers: s.servers, identities: s.identities })));
 
   const [mode, setMode] = useState<PaneMode>(initialMode);
   const [local, setLocal] = useState<Listing>(emptyListing(initialMode === 'local'));

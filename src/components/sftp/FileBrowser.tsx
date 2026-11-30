@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import type { FileEntry, SftpBookmark } from '../../types';
 import SftpDialog from '../shared/SftpDialog';
 import { useDismissOnOutside } from '../shared/useDismissOnOutside';
@@ -206,13 +206,12 @@ export default function FileBrowser({ title, icon, path, home, entries, loading,
    * rows 3 to 6 selected whichever files happened to sit at 3 to 6 in
    * directory order.
    */
-  const visible = visibleEntries(entries, {
-    sortCol,
-    sortAsc,
-    dirsOnTop,
-    showHidden,
-    filter: filter ?? '',
-  });
+  // Memoised: a selection click or a drag over a row re-renders the table,
+  // and sorting and filtering a large folder each time made both lag.
+  const visible = useMemo(
+    () => visibleEntries(entries, { sortCol, sortAsc, dirsOnTop, showHidden, filter: filter ?? '' }),
+    [entries, sortCol, sortAsc, dirsOnTop, showHidden, filter],
+  );
 
   /** The selection, or `entry` alone when it is not part of it. */
   const batch = (entry: FileEntry) => batchFor(visible, selectedPaths, entry);

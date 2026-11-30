@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { withConnectLog } from '../connectLog';
 import * as ipc from '../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, buildJumpChain, resolveServerAuth, reportFailure } from '../store/appStore';
 import { useHint } from './shared/useHint';
 import ContextMenu from './shared/ContextMenu';
@@ -44,7 +45,7 @@ function stateClass(state: string): string {
  * it still there; the listing is read again each time the panel shows.
  */
 export default function ContainersPanel() {
-  const { servers, identities, openSession, containersConn, setContainersConn } = useAppStore();
+  const { servers, identities, openSession, containersConn, setContainersConn } = useAppStore(useShallow((s) => ({ servers: s.servers, identities: s.identities, openSession: s.openSession, containersConn: s.containersConn, setContainersConn: s.setContainersConn })));
   const hint = useHint();
   const [hostQuery, setHostQuery] = useState('');
   const [query, setQuery] = useState('');
