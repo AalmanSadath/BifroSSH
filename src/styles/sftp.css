@@ -125,33 +125,30 @@
    Positioned against the panel rather than placed in it, so showing it moves
    nothing. Anywhere in the flow, including `sticky`, pushed this pane's table
    down and left the two panes' column headers out of line with each other. */
+/* Floating at the foot of the pane; its look is the shared banner's, in
+   layout.css. */
 .sftp-notice {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 24px));
   z-index: 5;
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 7px 10px 7px 14px;
-  background: color-mix(in srgb, var(--danger) 22%, var(--bg-dark));
-  border-top: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
-  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.35);
 }
 
 .sftp-notice-text {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
-  color: var(--danger);
   word-break: break-word;
 }
 
 .sftp-notice-close {
   background: none;
   border: none;
-  color: var(--danger);
+  color: var(--text-muted);
   cursor: pointer;
   font-size: 12px;
   line-height: 1;
@@ -163,21 +160,7 @@
 
 .sftp-notice-close:hover {
   opacity: 1;
-  background: color-mix(in srgb, var(--danger) 20%, transparent);
-}
-
-.sftp-notice-info {
-  background: color-mix(in srgb, var(--accent) 18%, var(--bg-dark));
-  border-top-color: color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.sftp-notice-info .sftp-notice-text,
-.sftp-notice-info .sftp-notice-close {
-  color: var(--accent);
-}
-
-.sftp-notice-info .sftp-notice-close:hover {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  background: color-mix(in srgb, var(--banner-tone) 20%, transparent);
 }
 
 .sftp-breadcrumb {
