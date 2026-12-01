@@ -693,3 +693,15 @@ export const windowStash = (tabId: string, payload: string) =>
 /** Brings a tab's window to the front. */
 export const windowFocus = (tabId: string) =>
   invoke<void>('window_focus', { tabId });
+
+// ── origin (src-tauri/src/origin.rs) ─────────────────────────────────────
+
+/** Hands the old origin's localStorage over and moves the window on. */
+export const originExport = (entries: [string, string][]) =>
+  invoke<void>('origin_export', { entries });
+
+/** The old origin's entries, once, on the launch that moved them. */
+export const originImport = () => invoke<[string, string][] | null>('origin_import');
+
+/** Records the move as done, so later launches skip it. */
+export const originMoved = () => invoke<void>('origin_moved');

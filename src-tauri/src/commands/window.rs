@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindowBuilder};
 
 use super::CmdResult;
 
@@ -63,7 +63,7 @@ pub async fn window_detach(
     if app.get_webview_window(&label).is_some() {
         return Err("This tab is already in a window of its own".into());
     }
-    let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(&app, &label, crate::origin::page_url())
         .title(title)
         .inner_size(1000.0, 650.0)
         .min_inner_size(400.0, 250.0)

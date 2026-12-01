@@ -18,6 +18,7 @@ mod jumplist;
 mod launch;
 mod localshell;
 mod netwatch;
+mod origin;
 mod keyring;
 mod keystore;
 mod models;
@@ -213,6 +214,8 @@ fn start() {
     let builder = builder.plugin(android::init());
     builder
         .manage(commands::DetachedTabs::default())
+        .manage(origin::OriginStash::default())
+        .register_uri_scheme_protocol(origin::SCHEME, origin::serve)
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 commands::window_destroyed(window.app_handle(), window.label());
@@ -228,13 +231,17 @@ fn start() {
                     Err(e) => eprintln!("No app data directory: {e}"),
                 }
                 app.manage(app_state(open_profile()));
-                if let Some(config) = app.config().app.windows.first() {
-                    tauri::WebviewWindowBuilder::from_config(app.handle(), config)?.build()?;
-                }
             }
             appearance::watch(app.handle().clone());
             suspend::watch(app.handle().clone());
             netwatch::watch(app.handle().clone());
+            // Built here rather than by Tauri, which would load it from its
+            // own origin. See origin.rs for why the app has one of its own.
+            if let Some(config) = app.config().app.windows.first() {
+                let mut config = config.clone();
+                config.url = origin::start_url(app.handle());
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -332,6 +339,9 @@ fn start() {
             commands::window_take,
             commands::window_stash,
             commands::window_focus,
+            origin::origin_export,
+            origin::origin_import,
+            origin::origin_moved,
             commands::ssh_disconnect,
             commands::ssh_check_sessions,
             commands::ssh_host_stats,
