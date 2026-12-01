@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as ipc from '../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, reportFailure } from '../store/appStore';
 import { useHint } from './shared/useHint';
 import { UNGROUPED, groupNames, groupOf, hostSections, hostStatus, tagCounts, tagNames, type HostStatus } from '../hosts';
@@ -28,7 +29,7 @@ const STATUS_DOT: Record<HostStatus, { className: string; title: string }> = {
 };
 
 export default function HostsPanel() {
-  const { servers, sessions, setActiveTab, removeSession, deleteServers, setServersGroup, addServersTag, removeServersTag, clearCommandHistory, openSession, hostProbes, probeHosts } = useAppStore();
+  const { servers, sessions, setActiveTab, removeSession, deleteServers, setServersGroup, addServersTag, removeServersTag, clearCommandHistory, openSession, hostProbes, probeHosts } = useAppStore(useShallow((s) => ({ servers: s.servers, sessions: s.sessions, setActiveTab: s.setActiveTab, removeSession: s.removeSession, deleteServers: s.deleteServers, setServersGroup: s.setServersGroup, addServersTag: s.addServersTag, removeServersTag: s.removeServersTag, clearCommandHistory: s.clearCommandHistory, openSession: s.openSession, hostProbes: s.hostProbes, probeHosts: s.probeHosts })));
   const [showServerForm, setShowServerForm] = useState(false);
   const [showSshImport, setShowSshImport] = useState(false);
   const [showClientImport, setShowClientImport] = useState(false);

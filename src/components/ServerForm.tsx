@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import * as ipc from '../ipc';
 import { envSummary } from '../envLines';
 import { SHELLS, withIntegration } from '../shellIntegration';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import { useHint } from './shared/useHint';
 import ThemePicker, { ThumbNail } from './ThemePicker';
@@ -33,7 +34,7 @@ interface Props {
 }
 
 export default function ServerForm({ server, onClose, onDelete }: Props) {
-  const { servers, identities, keys, saveServer, customThemes, settings } = useAppStore();
+  const { servers, identities, keys, saveServer, customThemes, settings } = useAppStore(useShallow((s) => ({ servers: s.servers, identities: s.identities, keys: s.keys, saveServer: s.saveServer, customThemes: s.customThemes, settings: s.settings })));
   const hint = useHint();
 
   const [name, setName] = useState(server?.name ?? '');

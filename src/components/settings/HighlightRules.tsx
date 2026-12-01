@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/appStore';
 import { DEFAULT_HIGHLIGHT_RULES, HIGHLIGHT_COLORS, patternError } from '../../highlight';
 import { THEMES } from '../../styles/themes';
@@ -13,7 +14,7 @@ const COLOR_OPTIONS: PickerOption<string>[] = HIGHLIGHT_COLORS.map((c) => ({
 
 /** The keyword highlighting switch and its list of rules. */
 export default function HighlightRules() {
-  const { settings, customThemes } = useAppStore();
+  const { settings, customThemes } = useAppStore(useShallow((s) => ({ settings: s.settings, customThemes: s.customThemes })));
   const patch = usePatch();
   const rules = settings.highlight_rules;
   // Swatches in the default terminal theme's own colours, since that is what

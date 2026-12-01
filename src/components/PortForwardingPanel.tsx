@@ -1,5 +1,6 @@
 import React, { Fragment, useState, useId } from 'react';
 import { bindWarning } from '../bindAddress';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import { useHint } from './shared/useHint';
 import type { PortForwarding } from '../types';
@@ -506,7 +507,7 @@ function HostChip({ name, onRemove }: { name: string; onRemove: () => void }) {
 // ── Main component ─────────────────────────────────────────────
 
 export default function PortForwardingPanel() {
-  const { servers, portForwardings, savePortForwarding, deletePortForwarding, activeTunnelIds, retryingTunnelIds, startTunnel, stopTunnel } = useAppStore();
+  const { servers, portForwardings, savePortForwarding, deletePortForwarding, activeTunnelIds, retryingTunnelIds, startTunnel, stopTunnel } = useAppStore(useShallow((s) => ({ servers: s.servers, portForwardings: s.portForwardings, savePortForwarding: s.savePortForwarding, deletePortForwarding: s.deletePortForwarding, activeTunnelIds: s.activeTunnelIds, retryingTunnelIds: s.retryingTunnelIds, startTunnel: s.startTunnel, stopTunnel: s.stopTunnel })));
   const hint = useHint();
   const [drawerMode, setDrawerMode] = useState<'none' | 'wizard' | 'edit'>('none');
   const [wizStep, setWizStep] = useState<WizStep>('type');

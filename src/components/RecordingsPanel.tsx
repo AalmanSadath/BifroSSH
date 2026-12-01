@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as ipc from '../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, reportFailure } from '../store/appStore';
 import { useHint } from './shared/useHint';
 import { recordingName, sortRecordings } from '../asciicast';
@@ -41,7 +42,7 @@ const when = (d: Date) => d.toLocaleString(undefined, { dateStyle: 'medium', tim
  * truth about what is there. Anything elsewhere is opened with Open file.
  */
 export default function RecordingsPanel() {
-  const { playingRecording, playRecording, savedRecording } = useAppStore();
+  const { playingRecording, playRecording, savedRecording } = useAppStore(useShallow((s) => ({ playingRecording: s.playingRecording, playRecording: s.playRecording, savedRecording: s.savedRecording })));
   const hint = useHint();
   const [dir, setDir] = useState<string | null>(null);
   const [files, setFiles] = useState<FileEntry[]>([]);

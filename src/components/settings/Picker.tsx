@@ -1,4 +1,5 @@
 import PortalDropdown from '../shared/PortalDropdown';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, reportFailure } from '../../store/appStore';
 import type { Settings } from '../../types';
 
@@ -54,6 +55,6 @@ export function Picker<T extends string>({
  * mistake in one of them would have saved a stale document over a fresh one.
  */
 export function usePatch(): (p: Partial<Settings>) => void {
-  const { settings, saveSettings } = useAppStore();
+  const { settings, saveSettings } = useAppStore(useShallow((s) => ({ settings: s.settings, saveSettings: s.saveSettings })));
   return (p) => { saveSettings({ ...settings, ...p }).catch(reportFailure); };
 }

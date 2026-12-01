@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
 import PortalDropdown from './shared/PortalDropdown';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import { useHint } from './shared/useHint';
 import { THEMES } from '../styles/themes';
@@ -215,7 +216,7 @@ function SavedThemeCard({ theme, onEdit, onDelete, active }: {
 }
 
 export default function ThemeEditorPanel() {
-  const { customThemes, saveCustomTheme, deleteCustomTheme } = useAppStore();
+  const { customThemes, saveCustomTheme, deleteCustomTheme } = useAppStore(useShallow((s) => ({ customThemes: s.customThemes, saveCustomTheme: s.saveCustomTheme, deleteCustomTheme: s.deleteCustomTheme })));
   const [colors, setColors] = useState<ThemeColors>({ ...DEFAULT_COLORS });
   const [name, setName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);

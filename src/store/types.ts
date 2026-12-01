@@ -16,9 +16,10 @@ import type { TunnelsSlice } from './slices/tunnels';
  * The whole store, as one flat object.
  *
  * Written as slices so no one file holds all of it, but still a single store:
- * components read fields from any slice off one `useAppStore()`, and an action
- * reaches any other slice's state through `get()`, as the ones that cascade
- * (a delete, a tab closing, a lock) have to.
+ * components select fields from any slice in one `useAppStore(useShallow(...))`
+ * call, naming only what they read so other changes do not re-render them,
+ * and an action reaches any other slice's state through `get()`, as the ones
+ * that cascade (a delete, a tab closing, a lock) have to.
  */
 export type AppStore =
   & AppSlice

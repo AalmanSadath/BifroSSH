@@ -4,13 +4,14 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import * as ipc from '../../ipc';
 import { RELEASES_URL } from '../../updates';
 import { formatDiagnostics, type DiagFacts } from '../../diagnostics';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, reportFailure } from '../../store/appStore';
 import { useCopy } from '../shared/useCopy';
 import { usePatch } from './Picker';
 
 /** This build, and whether a newer one exists. */
 export default function AboutSection() {
-  const { settings, updateAvailable, checkForUpdates } = useAppStore();
+  const { settings, updateAvailable, checkForUpdates } = useAppStore(useShallow((s) => ({ settings: s.settings, updateAvailable: s.updateAvailable, checkForUpdates: s.checkForUpdates })));
   const patch = usePatch();
   const [version, setVersion] = useState('');
   useEffect(() => { getVersion().then(setVersion).catch(() => {}); }, []);
@@ -75,7 +76,7 @@ type Backend = Pick<DiagFacts, 'platform' | 'dataDir' | 'home'>;
  * and type out, with a preview of exactly what will be copied.
  */
 function Diagnostics({ version }: { version: string }) {
-  const { settings, servers, keys, identities, portForwardings, sessions, recentErrors } = useAppStore();
+  const { settings, servers, keys, identities, portForwardings, sessions, recentErrors } = useAppStore(useShallow((s) => ({ settings: s.settings, servers: s.servers, keys: s.keys, identities: s.identities, portForwardings: s.portForwardings, sessions: s.sessions, recentErrors: s.recentErrors })));
   const { copied, failed, copy } = useCopy();
   const [backend, setBackend] = useState<Backend | null>(null);
 

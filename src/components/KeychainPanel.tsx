@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import * as ipc from '../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, reportFailure } from '../store/appStore';
 import { useCopy } from './shared/useCopy';
 import { useHint } from './shared/useHint';
@@ -24,7 +25,7 @@ function clickableProps(onActivate: () => void) {
 }
 
 export default function KeychainPanel() {
-  const { keys, identities, getKeyContent, updateKey, setKeyCertificate, deleteKey, saveIdentity, deleteIdentity } = useAppStore();
+  const { keys, identities, getKeyContent, updateKey, setKeyCertificate, deleteKey, saveIdentity, deleteIdentity } = useAppStore(useShallow((s) => ({ keys: s.keys, identities: s.identities, getKeyContent: s.getKeyContent, updateKey: s.updateKey, setKeyCertificate: s.setKeyCertificate, deleteKey: s.deleteKey, saveIdentity: s.saveIdentity, deleteIdentity: s.deleteIdentity })));
   // Four copy buttons, each saying so for itself.
   const { copied, copy } = useCopy();
   const hint = useHint();

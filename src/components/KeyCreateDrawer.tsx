@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import * as ipc from '../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import type { KeyEntry } from '../types';
 import { useCopy } from './shared/useCopy';
@@ -154,7 +155,7 @@ function ImportKeyDrawer({ onClose, onSaved }: DrawerProps) {
 }
 
 function GenerateKeyDrawer({ onClose, onSaved }: DrawerProps) {
-  const { saveKeyFromContent, generateKey } = useAppStore();
+  const { saveKeyFromContent, generateKey } = useAppStore(useShallow((s) => ({ saveKeyFromContent: s.saveKeyFromContent, generateKey: s.generateKey })));
   const { copied, copy } = useCopy();
   const [genKeyName, setGenKeyName] = useState('');
   const [genKeyError, setGenKeyError] = useState('');

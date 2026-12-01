@@ -62,10 +62,6 @@ libc = "0.2"
 [target.'cfg(all(unix, not(target_os = "android")))'.dependencies]
 zbus = { version = "5", default-features = false, features = ["blocking-api", "tokio"] }
 
-# DPAPI for the wrapping key, the registry for the system theme and accent,
-# DirectWrite for the font list, the power, session and address change
-# notifications, and the shell's jump list. Pinned to the version the Tauri graph
-# already resolves, so this adds no second copy of the crate.
 [target.'cfg(target_os = "linux")'.dependencies]
 # Already in the tree by way of tao, so this is a name for something the app
 # links either way rather than a new dependency. Reading the clipboard needs
@@ -73,7 +69,11 @@ zbus = { version = "5", default-features = false, features = ["blocking-api", "t
 gtk = "0.18"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.61", features = [
+# DPAPI for the wrapping key, the registry for the system theme and accent,
+# DirectWrite for the font list, the power, session and address change
+# notifications, and the shell's jump list. Pinned to the version the Tauri graph
+# already resolves, so this adds no second copy of the crate.
+windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Security_Cryptography",
     "Win32_Storage_EnhancedStorage",

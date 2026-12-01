@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import { useCopy } from './shared/useCopy';
 import { useHint } from './shared/useHint';
@@ -46,7 +47,7 @@ export default function TerminalSidebar({ activeSessionId, onSent }: Props) {
     settings, customThemes, codeprints, sessions, servers,
     addCodeprint, updateCodeprint, deleteCodeprint, sendInput,
     sessionThemeOverrides, setSessionTheme,
-  } = useAppStore();
+  } = useAppStore(useShallow((s) => ({ settings: s.settings, customThemes: s.customThemes, codeprints: s.codeprints, sessions: s.sessions, servers: s.servers, addCodeprint: s.addCodeprint, updateCodeprint: s.updateCodeprint, deleteCodeprint: s.deleteCodeprint, sendInput: s.sendInput, sessionThemeOverrides: s.sessionThemeOverrides, setSessionTheme: s.setSessionTheme })));
   const { copied, failed, copy } = useCopy();
 
   const hint = useHint();

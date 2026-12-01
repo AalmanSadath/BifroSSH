@@ -464,10 +464,6 @@
   word-break: break-word;
 }
 
-/* Actions that read as a continuation of the section rather than a footer. */
-.modal-actions-start { justify-content: flex-start; }
-.modal-actions-pad { padding-top: 4px; }
-
 /* ── Codeprint placeholders ────────────────────────────────── */
 
 .snippet-modal { width: 420px; }

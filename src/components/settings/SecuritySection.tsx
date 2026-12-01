@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as ipc from '../../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, reportFailure } from '../../store/appStore';
 import MasterKeySection from '../MasterKeySection';
 import QuickUnlockSection from '../QuickUnlockSection';
@@ -31,7 +32,7 @@ const LOCK_NEEDS_PASSPHRASE = 'Set a master passphrase to enable locking.';
 
 /** The master key, locking, and where host keys are managed. */
 export default function SecuritySection({ setActiveTab }: { setActiveTab: (id: string) => void }) {
-  const { settings, refreshPassphrase } = useAppStore();
+  const { settings, refreshPassphrase } = useAppStore(useShallow((s) => ({ settings: s.settings, refreshPassphrase: s.refreshPassphrase })));
   const patch = usePatch();
   // Whether a passphrase is set decides whether locking means anything. Read
   // here and refreshed whenever the master key section changes it.

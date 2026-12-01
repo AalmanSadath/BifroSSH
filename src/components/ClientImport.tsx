@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import * as ipc from '../ipc';
 import { localStyle } from '../paths';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../store/appStore';
 import type { ClientImportResult, ClientScan, ImportSource, ScannedHost } from '../types';
 import FilePickerModal from './FilePickerModal';
@@ -24,7 +25,7 @@ const SOURCE_NAMES: Record<ImportSource, string> = {
  * has, and that is worth showing rather than hiding.
  */
 export default function ClientImport({ onClose }: Props) {
-  const { loadAll } = useAppStore();
+  const { loadAll } = useAppStore(useShallow((s) => ({ loadAll: s.loadAll })));
   const [path, setPath] = useState('');
   const [picking, setPicking] = useState(true);
   const [scan, setScan] = useState<ClientScan | null>(null);

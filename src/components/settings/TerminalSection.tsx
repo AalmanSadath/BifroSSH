@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as ipc from '../../ipc';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, reportFailure } from '../../store/appStore';
 import NumberSetting from '../shared/NumberSetting';
 import ThemePicker, { ThumbNail } from '../ThemePicker';
@@ -19,7 +20,7 @@ const CURSOR_STYLES: PickerOption<CursorStyle>[] = [
 
 /** Everything about the terminal itself: its colours, its type and its cursor. */
 export default function TerminalSection() {
-  const { settings, customThemes, clearCommandHistory } = useAppStore();
+  const { settings, customThemes, clearCommandHistory } = useAppStore(useShallow((s) => ({ settings: s.settings, customThemes: s.customThemes, clearCommandHistory: s.clearCommandHistory })));
   const [historyCleared, setHistoryCleared] = useState(false);
   const patch = usePatch();
   const [localShellDraft, setLocalShellDraft] = useState(settings.local_shell);

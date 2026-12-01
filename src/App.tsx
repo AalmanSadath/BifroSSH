@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import * as ipc from './ipc';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from './store/appStore';
 import { useAppChrome } from './useAppChrome';
 import { detachTab, mirrorOf, runDetachedAction, takeBack, windowLabel, type DetachedAction } from './detach';
@@ -61,12 +62,49 @@ import TerminalKeyBar, { KEYBAR_EVENT, type KeyBarKey } from './components/Termi
 import ShareToTerminalModal from './components/ShareToTerminalModal';
 
 export default function App() {
+  // The fields App uses, and only those: the whole store re-rendered it,
+  // and every tab with it, on changes it never reads, a host probe or a
+  // tunnel starting among them.
   const {
     loadAll, loadError, actionError, setActionError, sessions, activeTabId, setActiveTab, removeSession,
     renameSession, toggleBroadcast, openInSftp, sendInput, toggleLogging, toggleRecording, savedRecording, setSavedRecording, playRecording, openLocalShell, splitGroup, splitWith, unsplit, openSession, quickConnect, servers, settings, keys,
     zoomSession, resetZoom, sessionZoom, splitWidths, setSplitWidths, sessionActivity,
     clearForLock,
-  } = useAppStore();
+  } = useAppStore(useShallow((s) => ({
+    loadAll: s.loadAll,
+    loadError: s.loadError,
+    actionError: s.actionError,
+    setActionError: s.setActionError,
+    sessions: s.sessions,
+    activeTabId: s.activeTabId,
+    setActiveTab: s.setActiveTab,
+    removeSession: s.removeSession,
+    renameSession: s.renameSession,
+    toggleBroadcast: s.toggleBroadcast,
+    openInSftp: s.openInSftp,
+    sendInput: s.sendInput,
+    toggleLogging: s.toggleLogging,
+    toggleRecording: s.toggleRecording,
+    savedRecording: s.savedRecording,
+    setSavedRecording: s.setSavedRecording,
+    playRecording: s.playRecording,
+    openLocalShell: s.openLocalShell,
+    splitGroup: s.splitGroup,
+    splitWith: s.splitWith,
+    unsplit: s.unsplit,
+    openSession: s.openSession,
+    quickConnect: s.quickConnect,
+    servers: s.servers,
+    settings: s.settings,
+    keys: s.keys,
+    zoomSession: s.zoomSession,
+    resetZoom: s.resetZoom,
+    sessionZoom: s.sessionZoom,
+    splitWidths: s.splitWidths,
+    setSplitWidths: s.setSplitWidths,
+    sessionActivity: s.sessionActivity,
+    clearForLock: s.clearForLock,
+  })));
 
   const chrome = useAppChrome();
   // The quick connect bar shows on the Hosts page only.
