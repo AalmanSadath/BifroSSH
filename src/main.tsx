@@ -1,31 +1,38 @@
-import ReactDOM from 'react-dom/client';
-import { getCurrentWindow } from '@tauri-apps/api/window';
-import App from './App';
-import DetachedTerminal from './components/DetachedTerminal';
-import { detachedTabId } from './detach';
-import ErrorBoundary from './components/ErrorBoundary';
-import { useAppStore } from './store/appStore';
-import './index.css';
+/**
+ * The entry point, kept small on purpose.
+ *
+ * The app's pages moved to an origin of their own (see src-tauri/src/origin.rs),
+ * and localStorage did not come with them. The first launch after that opens
+ * the old origin once to collect what it held, and the new one writes it back
+ * here, before the app itself is imported: the store reads its cached theme
+ * from localStorage while its modules load, so anything later would be too
+ * late for the first paint.
+ */
+import { originExport, originImport, originMoved } from './ipc';
+import { applyEntries, collectEntries } from './originMove';
 
-document.addEventListener('contextmenu', (e) => e.preventDefault());
+async function start() {
+  if (new URLSearchParams(window.location.search).has('origin-export')) {
+    // The backend moves this window on to the app once it has the entries,
+    // or after a few seconds without them if this fails.
+    await originExport(collectEntries(localStorage)).catch((e: unknown) => {
+      console.error('Could not hand localStorage to the new origin', e);
+    });
+    return;
+  }
 
-// Nothing else catches these: a throw in an event handler or a promise nobody
-// awaited never reaches the error boundary, and until now went to a console
-// the user cannot see. Kept with the rest so a bug report can include them.
-window.addEventListener('error', (e) => {
-  useAppStore.getState().recordError('uncaught', e.error instanceof Error ? e.error.message : e.message);
-});
-window.addEventListener('unhandledrejection', (e) => {
-  const reason: unknown = e.reason;
-  useAppStore.getState().recordError('unhandled promise', reason instanceof Error ? reason.message : String(reason));
-});
+  try {
+    const entries = await originImport();
+    if (entries) {
+      applyEntries(localStorage, entries);
+      await originMoved();
+    }
+  } catch (e) {
+    // The move is retried on the next launch; this one starts without it.
+    console.error('Could not finish moving localStorage', e);
+  }
 
-// Every window loads this page. One opened for a single terminal tab says so
-// in its label, and shows that tab rather than the app.
-const detached = detachedTabId(getCurrentWindow().label);
+  await import('./boot');
+}
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-  <ErrorBoundary>
-    {detached ? <DetachedTerminal tabId={detached} /> : <App />}
-  </ErrorBoundary>,
-);
+void start();
