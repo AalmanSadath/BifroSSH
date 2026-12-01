@@ -124,6 +124,33 @@
     <binary>bifrossh</binary>
   </provides>
   <releases>
+    <release version="0.18.2" date="2026-12-01">
+      <description>
+        <p>
+          The app now loads from its own origin, so password managers and
+          autofill file the vault passphrase under BifroSSH's name rather
+          than "tauri.localhost". Cached settings are carried across on the
+          first launch. Windows also stay hidden until their first frame is
+          drawn, which ends the white flash at every launch.
+        </p>
+        <p>
+          A vault locked before the app was closed stays locked at the next
+          launch, rather than being opened again from the keyring. A host can
+          keep more than one host key, the host form's key picker offers
+          None, and banners float over the page instead of pushing it down.
+        </p>
+        <p>
+          Many fixes and hardening from a review of the whole codebase:
+          compressed downloads and re-copies stay inside their destination,
+          a revoked host key is honoured in any known_hosts file, secrets are
+          wiped from memory and from open forms on lock, deleting a port
+          forwarding rule stops its tunnel, cancelled compressed uploads no
+          longer hang, remote folders holding links can be deleted, and a
+          failed remote rename keeps the destination. SSH libraries are
+          updated to russh 0.65 and russh-sftp 4.
+        </p>
+      </description>
+    </release>
     <release version="0.18.1" date="2026-11-07">
       <description>
         <p>
