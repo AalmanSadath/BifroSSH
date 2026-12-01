@@ -39,6 +39,7 @@ import WindowControls, { WindowDragStrip } from './components/WindowControls';
 import UnlockScreen from './components/UnlockScreen';
 import FirstRunSetup from './components/FirstRunSetup';
 import TerminalView from './components/TerminalView';
+import { tabServer } from './tabServer';
 import ConnectingView from './components/ConnectingView';
 import HostsPanel from './components/HostsPanel';
 import KeychainPanel from './components/KeychainPanel';
@@ -907,20 +908,7 @@ export default function App() {
             // on its own has the whole of it.
             const paneAt = splitShown && inSplit ? splitGroup.indexOf(s.tab_id) : -1;
             const paneWidth = paneAt >= 0 ? widthAt(splitWidths, paneAt, splitGroup.length) : undefined;
-            const server = servers.find((srv) => srv.id === s.server_id)
-              ?? (s.kind === 'local' ? {
-                id: '', name: s.server_name, host: 'this computer', port: 0,
-                identity_id: null, theme: null, connection_timeout: null, os: 'local',
-                username: null, encrypted_password: null, key_id: null,
-                auth_kind: null, proxy_jump: null, proxy_command: null, forward_agent: false, forward_x11: false, host_key_changes: 'block', log_sessions: false, group: null, run_on_connect: null, hide_run_on_connect: true, notes: null, term: null, env: null, monitor: null, tags: [],
-              } : undefined)
-              ?? (s.quick_info ? {
-                id: '', name: s.server_name,
-                host: s.quick_info.host, port: s.quick_info.port,
-                identity_id: null, theme: null, connection_timeout: null, os: '',
-                username: s.quick_info.username, encrypted_password: null, key_id: null,
-                auth_kind: null, proxy_jump: null, proxy_command: null, forward_agent: false, forward_x11: false, host_key_changes: 'block', log_sessions: false, group: null, run_on_connect: null, hide_run_on_connect: true, notes: null, term: null, env: null, monitor: null, tags: [],
-              } : undefined);
+            const server = tabServer(s, servers);
 
             if (s.detached) {
               // The terminal is in its own window. The tab stays here, so it
