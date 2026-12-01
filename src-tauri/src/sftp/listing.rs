@@ -125,27 +125,10 @@ pub fn list_local(path: &str) -> Result<Vec<FileEntry>> {
     let read = fs::read_dir(&path_obj).with_context(|| path_str.to_string())?;
 
     let mut entries: Vec<FileEntry> = Vec::new();
-
-    if let Some(parent) = path_obj.parent() {
-        let parent_str = parent.to_string_lossy().into_owned();
-        if parent_str != path_str {
-            entries.push(FileEntry {
-                name: "..".into(),
-                path: parent_str,
-                is_dir: true,
-                size: 0,
-                modified: None,
-                permissions: String::new(),
-                mode: None,
-                uid: None,
-                gid: None,
-                owner: String::new(),
-                kind: "folder".into(),
-                hidden: false,
-                symlink: false,
-            });
-        }
-    }
+    let parent = path_obj
+        .parent()
+        .map(|p| p.to_string_lossy().into_owned())
+        .filter(|p| *p != path_str);
 
     for e in read {
         let Ok(e) = e else { continue; };
@@ -191,15 +174,38 @@ pub fn list_local(path: &str) -> Result<Vec<FileEntry>> {
         entries.push(FileEntry { name, path: file_path, is_dir, size, modified, permissions, mode, uid, gid, owner, kind, hidden, symlink });
     }
 
-    if entries.len() > 1 {
-        entries[1..].sort_by(|a, b| match (a.is_dir, b.is_dir) {
-            (true, false) => std::cmp::Ordering::Less,
-            (false, true) => std::cmp::Ordering::Greater,
-            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+    Ok(finish_listing(parent, entries))
+}
+
+/// A listing in the order the panel shows it: folders first, then names
+/// without regard to case, under a `..` row when there is a parent to go to.
+///
+/// Shared by both sides. Each used to push `..` first and sort from index 1,
+/// which at the root, with no `..`, left the first entry out of the sort.
+fn finish_listing(parent: Option<String>, mut entries: Vec<FileEntry>) -> Vec<FileEntry> {
+    entries.sort_by(|a, b| match (a.is_dir, b.is_dir) {
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+    });
+    if let Some(parent) = parent {
+        entries.insert(0, FileEntry {
+            name: "..".into(),
+            path: parent,
+            is_dir: true,
+            size: 0,
+            modified: None,
+            permissions: String::new(),
+            mode: None,
+            uid: None,
+            gid: None,
+            owner: String::new(),
+            kind: "folder".into(),
+            hidden: false,
+            symlink: false,
         });
     }
-
-    Ok(entries)
+    entries
 }
 
 pub async fn get_remote_home(sftp_state: &SftpClientState, session_id: &str) -> Result<String> {
@@ -222,24 +228,7 @@ pub async fn list_remote(
     let names = super::owners::remote_names(&sftp_state.names, session_id, &sftp).await;
 
     let mut entries: Vec<FileEntry> = Vec::new();
-
-    if path != "/" {
-        entries.push(FileEntry {
-            name: "..".into(),
-            path: parent_remote(path),
-            is_dir: true,
-            size: 0,
-            modified: None,
-            permissions: String::new(),
-            mode: None,
-            uid: None,
-            gid: None,
-            owner: String::new(),
-            kind: "folder".into(),
-            hidden: false,
-            symlink: false,
-        });
-    }
+    let parent = (path != "/").then(|| parent_remote(path));
 
     for entry in dir_entries {
         let name = entry.file_name();
@@ -277,15 +266,7 @@ pub async fn list_remote(
         entries.push(FileEntry { name, path: file_path, is_dir, size, modified, permissions, mode: mode.map(|m| m & 0o7777), uid, gid, owner, kind, hidden, symlink });
     }
 
-    if entries.len() > 1 {
-        entries[1..].sort_by(|a, b| match (a.is_dir, b.is_dir) {
-            (true, false) => std::cmp::Ordering::Less,
-            (false, true) => std::cmp::Ordering::Greater,
-            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-        });
-    }
-
-    Ok(entries)
+    Ok(finish_listing(parent, entries))
 }
 
 /// Walks a local directory tree, yielding paths relative to `root`.
@@ -409,6 +390,24 @@ async fn walk_remote_tree(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn entry(name: &str, is_dir: bool) -> FileEntry {
+        FileEntry {
+            name: name.into(), path: format!("/{name}"), is_dir, size: 0, modified: None,
+            permissions: String::new(), mode: None, uid: None, gid: None, owner: String::new(),
+            kind: String::new(), hidden: false, symlink: false,
+        }
+    }
+
+    /// At the root there is no `..`, and the first entry is sorted like the
+    /// rest rather than left where the directory listed it.
+    #[test]
+    fn a_listing_sorts_every_entry_with_or_without_a_parent() {
+        let names = |v: Vec<FileEntry>| v.into_iter().map(|e| e.name).collect::<Vec<_>>();
+        let raw = || vec![entry("zeta", false), entry("Beta", true), entry("alpha", false), entry("etc", true)];
+        assert_eq!(names(finish_listing(None, raw())), ["Beta", "etc", "alpha", "zeta"]);
+        assert_eq!(names(finish_listing(Some("/".into()), raw())), ["..", "Beta", "etc", "alpha", "zeta"]);
+    }
 
     struct TempTree(std::path::PathBuf);
     impl Drop for TempTree {
