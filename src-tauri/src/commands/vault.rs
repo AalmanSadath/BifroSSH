@@ -103,6 +103,10 @@ async fn open_with_key(state: &AppState, key: [u8; 32]) -> CmdResult<()> {
     let loaded = crate::store::load_app_data(&key)?;
     *state.data.lock().await = loaded;
     state.secret_key.set(key);
+    // Open now, so the next launch may use the keyring again.
+    if let Err(e) = crate::store::get_data_dir().and_then(|dir| crate::keystore::set_locked(&dir, false)) {
+        eprintln!("Could not record the vault as unlocked: {e:#}");
+    }
     Ok(())
 }
 
@@ -125,6 +129,11 @@ pub async fn close_vault(state: &AppState, app: &tauri::AppHandle) -> CmdResult<
     let dir = crate::store::get_data_dir()?;
     if !crate::keystore::has_passphrase(&dir) {
         return Err(LOCK_NEEDS_PASSPHRASE.into());
+    }
+    // Recorded first, so the lock outlasts the app even if it is closed
+    // straight after. Failing to record it still locks this session.
+    if let Err(e) = crate::keystore::set_locked(&dir, true) {
+        eprintln!("Could not record the lock for the next launch: {e:#}");
     }
     // Data first, then the key: a command racing this sees either the real
     // data with a key or nothing with nothing, never empty data with a key
