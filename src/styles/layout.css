@@ -615,31 +615,54 @@
  * over the page: what it says is that everything below it may be incomplete,
  * which is not something to be dismissed and then forgotten about.
  */
-.load-error-banner {
+/* Banners float over the top of the content rather than pushing it down,
+   so a terminal or page underneath keeps its place when one comes or goes. */
+.banner-stack {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 50;
+}
+
+/* Every banner in the app looks the same: the window's own, a dropped
+   terminal's, an SFTP pane's notice and the Containers sudo warning. Each
+   file says only where its banner sits. Red for a failure or a warning,
+   the accent for news that is not one. Solid, since most float over a
+   terminal or a page: the tint is mixed into the panel colour rather than
+   into transparent. */
+.load-error-banner,
+.notice-banner,
+.term-dropped,
+.sftp-notice,
+.containers-sudo-banner {
+  --banner-tone: var(--danger);
+  padding: 8px 14px;
+  background: color-mix(in srgb, var(--banner-tone) 15%, var(--bg-dark));
+  border: 1px solid var(--banner-tone);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.notice-banner,
+.sftp-notice-info { --banner-tone: var(--accent); }
+
+.load-error-banner,
+.notice-banner {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 14px;
-  background: color-mix(in srgb, var(--danger) 15%, transparent);
-  border-bottom: 1px solid var(--danger);
-  color: var(--text-primary);
-  font-size: 12px;
 }
 
 .load-error-banner span { flex: 1; }
 
 /* The same strip in the accent colour, for news that is not a failure. */
-.notice-banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border-bottom: 1px solid var(--accent);
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
 .notice-banner span {
   flex: 1;
   overflow-wrap: anywhere;

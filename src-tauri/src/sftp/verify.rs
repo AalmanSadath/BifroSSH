@@ -20,7 +20,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use super::remote_exec::{digest_lines, quote, run_capture, sha256sum_command};
+use super::remote_exec::{digest_lines, quote, run_capture, sha256_paths, SHA256_BATCH};
 use super::listing::{collect_local_tree, collect_remote_tree, parent_remote};
 use super::session::{get_opener, get_session};
 use super::{ChannelOpener, SftpClientState, TransferSummary};
@@ -204,35 +204,17 @@ async fn digests_of(
             // One command per batch: an argument list of ten thousand paths
             // is past what a shell will take, and a batch still costs one
             // round trip rather than one per file.
-            for chunk in rels.chunks(BATCH) {
+            for chunk in rels.chunks(SHA256_BATCH) {
                 if cancel.load(Ordering::Relaxed) { break; }
-                let digests = remote_digests_of(opener.as_ref(), path, chunk).await?;
-                out.extend(digests);
+                let joined: Vec<String> = chunk.iter().map(|rel| join_rel(path, rel)).collect();
+                // Keyed the way the caller asked: relative to the root.
+                for (full, digest) in sha256_paths(opener.as_ref(), &joined).await? {
+                    out.insert(rel_under(path, &full), digest);
+                }
             }
             Ok(out)
         }
     }
-}
-
-/// Paths per `sha256sum` command. Keeps the command line well inside any
-/// shell's limit while still costing one round trip for many files.
-const BATCH: usize = 200;
-
-async fn remote_digests_of(
-    opener: &dyn ChannelOpener,
-    root: &str,
-    rels: &[String],
-) -> Result<HashMap<String, String>> {
-    let joined: Vec<String> = rels.iter().map(|rel| join_rel(root, rel)).collect();
-    let command = sha256sum_command(joined.iter().map(String::as_str));
-    let out = run_capture(opener, "sha256sum", &command).await?;
-
-    let mut digests = HashMap::new();
-    for line in digest_lines(&out) {
-        let (path, digest) = line?;
-        digests.insert(rel_under(root, &path), digest.to_string());
-    }
-    Ok(digests)
 }
 
 /// A path `join_rel` made, back as the relative path it was made from: the
@@ -299,30 +281,19 @@ fn local_digests(root: &Path) -> Result<Digests> {
         out.push((String::new(), digest_file(root, None)?));
         return Ok(out);
     }
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).with_context(|| dir.display().to_string())? {
-            let entry = entry?;
-            let path = entry.path();
-            let meta = std::fs::symlink_metadata(&path)?;
-            // Symlinks are not transferred, so they are not compared either.
-            if meta.is_symlink() { continue; }
-            if meta.is_dir() {
-                stack.push(path);
-            } else if meta.is_file() {
-                // An unfinished file belongs to a transfer that has not
-                // happened yet, not to the tree being compared.
-                if crate::sftp::transfer::is_part(&entry.file_name().to_string_lossy()) {
-                    continue;
-                }
-                let rel = path
-                    .strip_prefix(root)
-                    .unwrap_or(&path)
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                out.push((rel, digest_file(&path, None)?));
-            }
+    // The walk a transfer makes, so the two agree on what is in the tree:
+    // links are skipped as they are not transferred, and the depth limit
+    // is the same.
+    let (items, _skipped) = collect_local_tree(root)?;
+    for item in items.into_iter().filter(|i| !i.is_dir) {
+        // An unfinished file belongs to a transfer that has not happened
+        // yet, not to the tree being compared.
+        let name = item.rel.rsplit('/').next().unwrap_or(&item.rel);
+        if crate::sftp::transfer::is_part(name) {
+            continue;
         }
+        let digest = digest_file(&root.join(&item.rel), None)?;
+        out.push((item.rel, digest));
     }
     out.sort();
     Ok(out)

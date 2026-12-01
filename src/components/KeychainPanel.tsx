@@ -10,13 +10,14 @@ import ConfirmModal from './shared/ConfirmModal';
 import ContextMenu from './shared/ContextMenu';
 import KeyCertificate from './KeyCertificate';
 import KeyCreateDrawer from './KeyCreateDrawer';
+import SplitAddButton from './shared/SplitAddButton';
 import { useOnLock } from '../hooks/useOnLock';
 import AutoTextarea from './shared/AutoTextarea';
 import Drawer from './shared/Drawer';
 import PassphraseInput from './shared/PassphraseInput';
 import { cardKeys } from './shared/cardKeys';
 import { EditIcon } from './shared/icons';
-import PortalDropdown, { CHEVRON } from './shared/PortalDropdown';
+import PortalDropdown from './shared/PortalDropdown';
 import { isAndroid } from '../platform';
 
 /** Card activation, plus the single click these two use to reach it. */
@@ -33,7 +34,6 @@ export default function KeychainPanel() {
   // The add-key drawer, and whether the identity form opened it, in which case
   // the key it makes is the one the identity uses.
   const [keyDrawer, setKeyDrawer] = useState<{ mode: 'import' | 'generate'; forIdentity: boolean } | null>(null);
-  const [showKeyDropdown, setShowKeyDropdown] = useState(false);
 
   // identity drawer
   const [showIdForm, setShowIdForm] = useState(false);
@@ -208,37 +208,12 @@ export default function KeychainPanel() {
       <div className="panel-title panel-title-tight">Keychain</div>
       <div className="panel-toolbar">
 
-        {/* Add Key split-style button */}
-        <div style={{ position: 'relative' }}>
-          <div className="add-key-btn-group">
-            <button
-              className="add-key-btn-main btn-primary btn-sm"
-              onClick={() => setKeyDrawer({ mode: 'import', forIdentity: false })}
-            >
-              + Add Key
-            </button>
-            <button
-              className="add-key-btn-caret btn-primary btn-sm"
-              onClick={(e) => { e.stopPropagation(); setShowKeyDropdown((d) => !d); }}
-              aria-label="More key options"
-            >
-              {CHEVRON}
-            </button>
-          </div>
-          {showKeyDropdown && (
-            <>
-              <div
-                className="dropdown-scrim"
-                onClick={() => setShowKeyDropdown(false)}
-              />
-              <div className="key-dropdown">
-                <button onClick={() => { setShowKeyDropdown(false); setKeyDrawer({ mode: 'generate', forIdentity: false }); }}>
-                  Generate Key
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+        <SplitAddButton
+          label="+ Add Key"
+          onAdd={() => setKeyDrawer({ mode: 'import', forIdentity: false })}
+          caretLabel="More key options"
+          options={[{ label: 'Generate Key', onSelect: () => setKeyDrawer({ mode: 'generate', forIdentity: false }) }]}
+        />
 
         <button className="btn-primary btn-sm" onClick={openAddIdentity}>+ Add Identity</button>
       </div>

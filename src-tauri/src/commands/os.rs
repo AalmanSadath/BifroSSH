@@ -29,14 +29,12 @@ pub async fn detect_server_os(
     let sec = connect_security(&state, &app, None, false).await;
 
     let result = crate::ssh::exec_ssh_command(
-        &target.host, target.port, &username, target.auth,
+        &target,
         // `|| ver` is for Windows. In sh, uname succeeds and ver never runs;
         // in cmd.exe the line fails and ver prints the Windows version, which
         // is the one sign that lands on stdout whatever the shell.
         "cat /etc/os-release 2>/dev/null; cat /proc/device-tree/model 2>/dev/null; echo; uname -s || ver",
         sec,
-        &target.jumps,
-        target.proxy.as_ref(),
     )
     .await;
 

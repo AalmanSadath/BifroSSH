@@ -186,12 +186,6 @@
    something done as the user. */
 .containers-sudo-banner {
   margin-bottom: 10px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 12.5px;
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--danger) 18%, var(--bg-dark));
-  border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent);
 }
 
 /* Root's container: what is done to it runs through sudo. */

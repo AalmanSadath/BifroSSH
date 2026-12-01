@@ -46,18 +46,7 @@ pub async fn sftp_connect_remote(
     let session_id = Uuid::new_v4().to_string();
     let sec = connect_security(&state, &app, connect_id, true).await;
 
-    crate::sftp::connect_sftp(
-        &state.sftp_state,
-        &session_id,
-        &target.host,
-        target.port,
-        &username,
-        target.auth,
-        inactivity_timeout_secs,
-        sec,
-        target.jumps,
-        target.proxy,
-    ).await?;
+    crate::sftp::connect_sftp(&state.sftp_state, &session_id, &target, inactivity_timeout_secs, sec).await?;
 
     Ok(session_id)
 }

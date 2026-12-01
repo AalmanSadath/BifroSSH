@@ -22,10 +22,6 @@ use super::remote_exec;
 use super::session::{get_opener, get_session};
 use super::{join_remote, ChannelOpener, SftpClientState, TreeItem};
 
-/// How many paths go into one `sha256sum`. The same batch size the tree
-/// comparison uses, for the same reason: a command line has a limit.
-const DIGEST_BATCH: usize = 200;
-
 /// One end of a transfer: the local filesystem, or a remote SFTP session.
 ///
 /// The three transfers the panel offers are the three pairings of these two:
@@ -337,17 +333,8 @@ impl FileSide for Remote {
     /// In batches, because one exec per file would cost a channel each and
     /// a directory resumed after a dropped connection can be hundreds.
     async fn digests(&self, paths: &[String]) -> Result<HashMap<String, String>> {
-        let mut out = HashMap::new();
-        for batch in paths.chunks(DIGEST_BATCH) {
-            let command = remote_exec::sha256sum_command(batch.iter().map(String::as_str));
-            let said = remote_exec::run_capture(self.opener.as_ref(), "sha256sum", &command).await?;
-            for line in remote_exec::digest_lines(&said) {
-                // Keyed by the path as given, which is what the caller holds.
-                let (path, digest) = line?;
-                out.insert(path.to_string(), digest.to_string());
-            }
-        }
-        Ok(out)
+        // Keyed by the path as given, which is what the caller holds.
+        remote_exec::sha256_paths(self.opener.as_ref(), paths).await
     }
 
     /// SSH_FXP_RENAME does not replace: an OpenSSH server refuses the

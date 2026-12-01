@@ -1,10 +1,11 @@
 import React, { Fragment, useState, useId } from 'react';
 import { bindWarning } from '../bindAddress';
 import { useShallow } from 'zustand/react/shallow';
-import { useAppStore } from '../store/appStore';
+import { reportFailure, useAppStore } from '../store/appStore';
 import { useHint } from './shared/useHint';
 import type { PortForwarding } from '../types';
 import ConfirmModal from './shared/ConfirmModal';
+import SplitAddButton from './shared/SplitAddButton';
 import ContextMenu from './shared/ContextMenu';
 import Drawer from './shared/Drawer';
 import { cardKeys } from './shared/cardKeys';
@@ -515,7 +516,6 @@ export default function PortForwardingPanel() {
   const [editDraft, setEditDraft] = useState<Draft | null>(null);
   const [hostPickerOpen, setHostPickerOpen] = useState(false);
   const [hostPickerTarget, setHostPickerTarget] = useState<'intermediate' | 'remote'>('intermediate');
-  const [addDropdownOpen, setAddDropdownOpen] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; pf: PortForwarding } | null>(null);
   const [panelCtx, setPanelCtx] = useState<{ x: number; y: number } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -534,13 +534,11 @@ export default function PortForwardingPanel() {
   }
 
   function selectPickerHost(s: { id: string; name: string }) {
-    if (drawerMode === 'wizard') {
-      if (hostPickerTarget === 'intermediate') wiz({ intermediateHostId: s.id, intermediateHostName: s.name });
-      else wiz({ remoteHostId: s.id, remoteHostName: s.name });
-    } else {
-      if (hostPickerTarget === 'intermediate') ed({ intermediateHostId: s.id, intermediateHostName: s.name });
-      else ed({ remoteHostId: s.id, remoteHostName: s.name });
-    }
+    // The picker serves both drafts; the open drawer says which.
+    const patch = drawerMode === 'wizard' ? wiz : ed;
+    patch(hostPickerTarget === 'intermediate'
+      ? { intermediateHostId: s.id, intermediateHostName: s.name }
+      : { remoteHostId: s.id, remoteHostName: s.name });
     setHostPickerOpen(false);
   }
 
@@ -600,9 +598,9 @@ export default function PortForwardingPanel() {
     // A retrying rule is stopped the same way: tunnel_stop is a no-op on a
     // rule that is not running, and stopTunnel clears the retry.
     if (activeTunnelIds.has(pf.id) || retryingTunnelIds.has(pf.id)) {
-      stopTunnel(pf.id).catch((e: unknown) => alert(String(e)));
+      stopTunnel(pf.id).catch(reportFailure);
     } else {
-      startTunnel(pf).catch((e: unknown) => alert(String(e)));
+      startTunnel(pf).catch(reportFailure);
     }
   }
 
@@ -831,28 +829,17 @@ export default function PortForwardingPanel() {
         <div className="panel-title-row pf-title-row">
           <div className="panel-title">Port Forwarding</div>
         </div>
-        <div className="pf-add-wrap">
-          <div className="add-key-btn-group">
-            <button className="add-key-btn-main btn-primary btn-sm" onClick={openWizard}>+ Add Forwarding</button>
-            <button
-              className="add-key-btn-caret btn-primary btn-sm"
-              onClick={(e) => { e.stopPropagation(); setAddDropdownOpen((v) => !v); }}
-              aria-label="Select tunnel type"
-            >
-              <svg width="10" height="10" viewBox="0 0 10 6" fill="currentColor"><path d="M0 0l5 6 5-6z"/></svg>
-            </button>
-          </div>
-          {addDropdownOpen && (
-            <>
-              <div className="dropdown-scrim" onClick={() => setAddDropdownOpen(false)} />
-              <div className="key-dropdown">
-                <button onClick={() => { setAddDropdownOpen(false); skipWizard('local'); }}>Local Forwarding</button>
-                <button onClick={() => { setAddDropdownOpen(false); skipWizard('remote'); }}>Remote Forwarding</button>
-                <button onClick={() => { setAddDropdownOpen(false); skipWizard('dynamic'); }}>Dynamic Forwarding</button>
-              </div>
-            </>
-          )}
-        </div>
+        <SplitAddButton
+          className="pf-add-wrap"
+          label="+ Add Forwarding"
+          onAdd={openWizard}
+          caretLabel="Select tunnel type"
+          options={[
+            { label: 'Local Forwarding', onSelect: () => skipWizard('local') },
+            { label: 'Remote Forwarding', onSelect: () => skipWizard('remote') },
+            { label: 'Dynamic Forwarding', onSelect: () => skipWizard('dynamic') },
+          ]}
+        />
 
         {portForwardings.length === 0 ? (
           <div className="pf-empty">
