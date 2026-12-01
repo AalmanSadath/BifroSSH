@@ -240,7 +240,8 @@ fn start() {
             if let Some(config) = app.config().app.windows.first() {
                 let mut config = config.clone();
                 config.url = origin::start_url(app.handle());
-                tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+                commands::show_if_unpainted(window);
             }
             Ok(())
         })

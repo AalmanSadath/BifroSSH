@@ -69,7 +69,10 @@ pub async fn window_detach(
         .min_inner_size(400.0, 250.0)
         // A terminal takes no dropped files, and on Windows the handler would
         // turn off the page's own drag and drop.
-        .disable_drag_drop_handler();
+        .disable_drag_drop_handler()
+        // Hidden until the page has painted, as the main window is.
+        .visible(false)
+        .background_color(WINDOW_BACKGROUND);
     // Opened in the frame the setting asks for, rather than switched once the
     // page has loaded, which would show the other one first. The builder has
     // no frame to set on mobile, where this command refuses above anyway.
@@ -79,12 +82,39 @@ pub async fn window_detach(
     #[cfg(mobile)]
     let _ = &state;
     detached.put(&tab_id, payload);
-    let built = builder.build();
-    if let Err(e) = built {
-        detached.take(&tab_id);
-        return Err(format!("Could not open a window for this tab: {e}").into());
+    match builder.build() {
+        Ok(window) => {
+            show_if_unpainted(window);
+            Ok(())
+        }
+        Err(e) => {
+            detached.take(&tab_id);
+            Err(format!("Could not open a window for this tab: {e}").into())
+        }
     }
-    Ok(())
+}
+
+/// What a window shows before its page has painted: the dark theme's
+/// background, matching `backgroundColor` in tauri.conf.json.
+const WINDOW_BACKGROUND: tauri::window::Color = tauri::window::Color(0x0d, 0x11, 0x17, 0xff);
+
+/// How long a window may stay hidden waiting for its page.
+const SHOW_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Shows a window that was opened hidden, if its page has not done so itself.
+///
+/// Windows open hidden and the page shows them once its first frame is drawn
+/// (see boot.tsx), because until then the webview has nothing to paint but
+/// its own blank page, which flashed white at every launch. A page that fails
+/// to load would leave the window invisible for good, so this shows it anyway
+/// after a few seconds. Showing a window that is already shown does nothing.
+pub(crate) fn show_if_unpainted<R: tauri::Runtime>(window: tauri::WebviewWindow<R>) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(SHOW_TIMEOUT).await;
+        if !window.is_visible().unwrap_or(true) {
+            let _ = window.show();
+        }
+    });
 }
 
 /// What was left for a tab's window, once: the opening payload for a new

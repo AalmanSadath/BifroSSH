@@ -5,7 +5,8 @@
     "windows": [
       {
         "title": "BifroSSH",
-        "create": false
+        "create": false,
+        "backgroundColor": "#0d1117"
       }
     ]
   },

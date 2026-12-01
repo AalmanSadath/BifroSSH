@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import App from './App';
@@ -24,8 +25,34 @@ window.addEventListener('unhandledrejection', (e) => {
 // in its label, and shows that tab rather than the app.
 const detached = detachedTabId(getCurrentWindow().label);
 
+/**
+ * Shows the window once the first frame is on screen.
+ *
+ * Windows open hidden (tauri.conf.json, and window_detach for a tab's window),
+ * because until the page paints the webview shows its own blank page, which
+ * flashed white at every launch. The effect runs after React's first commit,
+ * and the two frames after it are the first one painted with that content.
+ * The backend shows the window anyway if this never runs.
+ */
+function ShowWindow() {
+  useEffect(() => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        getCurrentWindow().show().catch(() => {
+          // The backend's timeout shows it instead.
+        });
+      });
+    });
+  }, []);
+  return null;
+}
+
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-  <ErrorBoundary>
-    {detached ? <DetachedTerminal tabId={detached} /> : <App />}
-  </ErrorBoundary>,
+  <>
+    <ErrorBoundary>
+      {detached ? <DetachedTerminal tabId={detached} /> : <App />}
+    </ErrorBoundary>
+    {/* Outside the boundary, so a page that fails still shows its error. */}
+    <ShowWindow />
+  </>,
 );
