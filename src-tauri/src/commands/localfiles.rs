@@ -47,13 +47,9 @@ fn clean_name(offered: &str, windows: bool) -> Option<String> {
 /// `name`, or `name (1).ext`, `name (2).ext` and so on: the first that does
 /// not exist yet in `dir`.
 fn candidates(dir: &Path, name: &str) -> impl Iterator<Item = PathBuf> {
-    let (stem, ext) = match name.rfind('.') {
-        Some(at) if at > 0 => (&name[..at], &name[at..]),
-        _ => (name, ""),
-    };
     let first = dir.join(name);
-    let (dir, stem, ext) = (dir.to_path_buf(), stem.to_string(), ext.to_string());
-    std::iter::once(first).chain((1..1000).map(move |n| dir.join(format!("{stem} ({n}){ext}"))))
+    let (dir, name) = (dir.to_path_buf(), name.to_string());
+    std::iter::once(first).chain((1..1000).map(move |n| dir.join(crate::sftp::numbered_name(&name, n))))
 }
 
 /// Creates a file for a received transfer in `dir`, named as the host

@@ -32,6 +32,21 @@ fn remote_name(remote_path: &str) -> &str {
     trimmed.rsplit('/').next().unwrap_or(trimmed)
 }
 
+/// Progress for one tar stream. Nothing knows the size of a stream that is
+/// still being produced, so the total is left at zero and the panel shows
+/// bytes so far.
+fn stream_progress(name: &str, transferred: u64) -> TransferProgress {
+    TransferProgress {
+        transfer_id: String::new(),
+        file_name: name.to_string(),
+        transferred,
+        total: 0,
+        resumed_from: 0,
+        file_index: 1,
+        file_count: 1,
+    }
+}
+
 /// Packs one directory or file, from its parent, to stdout.
 pub(super) fn tar_command(remote_path: &str) -> String {
     format!(
@@ -115,7 +130,7 @@ pub async fn download_archive(
     let guard = sftp_state.begin_transfer(transfer_id);
     let cancel = guard.cancel.clone();
 
-    let name = remote_path.trim_end_matches('/').rsplit('/').next().unwrap_or(remote_path).to_string();
+    let name = remote_name(remote_path).to_string();
     let dest = PathBuf::from(local_dir);
     std::fs::create_dir_all(&dest).with_context(|| dest.display().to_string())?;
 
@@ -147,17 +162,7 @@ pub async fn download_archive(
                 // and the error is picked up below.
                 if let Err(e) = writer.write_all(data) { write_err = Some(e); break; }
                 transferred += data.len() as u64;
-                app.report(TransferProgress {
-                    transfer_id: String::new(),
-                    file_name: name.clone(),
-                    transferred,
-                    // Nothing knows the size of a stream that is still
-                    // being produced; the panel shows bytes so far.
-                    total: 0,
-                    resumed_from: 0,
-                    file_index: 1,
-                    file_count: 1,
-                });
+                app.report(stream_progress(&name, transferred));
             }
             ChannelMsg::ExtendedData { ref data, .. } => {
                 stderr.push_str(&String::from_utf8_lossy(data));
@@ -321,15 +326,7 @@ pub async fn upload_archive(
         if n == 0 { break; }
         channel.data(&buf[..n]).await.context("The archive could not be sent")?;
         sent += n as u64;
-        app.report(TransferProgress {
-            transfer_id: String::new(),
-            file_name: name.clone(),
-            transferred: sent,
-            total: 0,
-            resumed_from: 0,
-            file_index: 1,
-            file_count: 1,
-        });
+        app.report(stream_progress(&name, sent));
     }
     let cancelled = cancel.load(Ordering::Relaxed);
     let _ = channel.eof().await;
@@ -393,15 +390,7 @@ pub async fn copy_archive(
                 if cancel.load(Ordering::Relaxed) { break; }
                 dst.data(&data[..]).await.context("The archive could not be sent on")?;
                 moved += data.len() as u64;
-                app.report(TransferProgress {
-                    transfer_id: String::new(),
-                    file_name: name.clone(),
-                    transferred: moved,
-                    total: 0,
-                    resumed_from: 0,
-                    file_index: 1,
-                    file_count: 1,
-                });
+                app.report(stream_progress(&name, moved));
             }
             ChannelMsg::ExtendedData { ref data, .. } => src_stderr.push_str(&String::from_utf8_lossy(data)),
             ChannelMsg::ExitStatus { exit_status } => src_status = Some(exit_status),

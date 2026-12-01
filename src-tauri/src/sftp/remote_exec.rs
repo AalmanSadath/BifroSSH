@@ -134,6 +134,26 @@ pub(super) async fn drain_exec(channel: &mut russh::Channel<russh::client::Msg>)
     (status, stderr)
 }
 
+/// Paths per `sha256sum` command. Keeps the command line well inside any
+/// shell's limit while still costing one round trip for many files.
+pub(super) const SHA256_BATCH: usize = 200;
+
+/// The SHA-256 of each of `paths` on the server, keyed by the path as given.
+/// One command for up to `SHA256_BATCH` paths; callers that want a cancel
+/// checked between batches pass one batch at a time.
+pub(super) async fn sha256_paths(opener: &dyn ChannelOpener, paths: &[String]) -> Result<std::collections::HashMap<String, String>> {
+    let mut out = std::collections::HashMap::new();
+    for batch in paths.chunks(SHA256_BATCH) {
+        let command = sha256sum_command(batch.iter().map(String::as_str));
+        let said = run_capture(opener, "sha256sum", &command).await?;
+        for line in digest_lines(&said) {
+            let (path, digest) = line?;
+            out.insert(path.into_owned(), digest.to_string());
+        }
+    }
+    Ok(out)
+}
+
 /// The command that hashes the given paths, each one quoted, with `--` so a
 /// path that starts with a dash is still a path.
 pub(super) fn sha256sum_command<'a>(paths: impl IntoIterator<Item = &'a str>) -> String {

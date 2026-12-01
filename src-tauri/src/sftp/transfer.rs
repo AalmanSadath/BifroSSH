@@ -128,6 +128,14 @@ fn stem_and_ext(name: &str) -> (&str, &str) {
     }
 }
 
+/// The name a kept copy takes: `notes (2).txt` for the second `notes.txt`.
+/// One rule for every place that keeps both, an SFTP transfer and a file
+/// received over ZMODEM alike.
+pub(crate) fn numbered_name(name: &str, n: u32) -> String {
+    let (stem, ext) = stem_and_ext(name);
+    format!("{stem} ({n}){ext}")
+}
+
 /// What `walk_for` found: the tree, the symlinks the walk passed over, and
 /// how many entries the destination cannot hold under their names.
 struct Walked {
@@ -150,9 +158,8 @@ async fn walk_for<S: FileSide, D: FileSide>(src: &S, dst: &D, root: &str) -> Res
 /// `name (2)`, then `name (3)`, and so on: the first one not already at
 /// the destination.
 async fn free_path<D: FileSide>(dst: &D, dir: &str, name: &str) -> String {
-    let (stem, ext) = stem_and_ext(name);
     for n in 2.. {
-        let candidate = dst.join(dir, &format!("{stem} ({n}){ext}"));
+        let candidate = dst.join(dir, &numbered_name(name, n));
         if !dst.exists(&candidate).await {
             return candidate;
         }

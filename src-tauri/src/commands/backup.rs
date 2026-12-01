@@ -29,11 +29,17 @@ pub async fn default_export_dir() -> CmdResult<String> {
 /// symlink appearing between the two cannot be followed.
 #[tauri::command]
 pub async fn write_text_file(path: String, contents: String, overwrite: bool) -> CmdResult<()> {
-    let file = std::path::Path::new(&path);
-    let bytes = contents.as_bytes();
+    save_private(&path, contents.as_bytes(), overwrite)
+}
+
+/// Writes a file the user named, private from the moment it exists.
+/// Without `overwrite` the refusal is the open itself rather than a prior
+/// exists() check, so a symlink appearing between the two cannot be
+/// followed and its target truncated.
+fn save_private(path: &str, bytes: &[u8], overwrite: bool) -> CmdResult<()> {
+    let file = std::path::Path::new(path);
     if overwrite {
-        crate::store::write_private(file, bytes)
-            .map_err(|e| format!("Could not write {path}: {e:#}"))?;
+        crate::store::write_private(file, bytes).map_err(|e| format!("Could not write {path}: {e:#}"))?;
     } else {
         crate::store::write_new_private(file, bytes).map_err(|e| {
             if e.kind() == std::io::ErrorKind::AlreadyExists {
@@ -83,20 +89,7 @@ pub async fn export_data(
     // exists() check: that check and the write were two steps, and a symlink
     // appearing between them would have been followed and its target
     // truncated.
-    let file = std::path::Path::new(&path);
-    let content_bytes = content.as_bytes();
-    if overwrite {
-        crate::store::write_private(file, content_bytes)
-            .map_err(|e| format!("Could not write {path}: {e:#}"))?;
-    } else {
-        crate::store::write_new_private(file, content_bytes).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
-                format!("{path} already exists")
-            } else {
-                format!("Could not write {path}: {e}")
-            }
-        })?;
-    }
+    save_private(&path, content.as_bytes(), overwrite)?;
 
     Ok(crate::backup::ExportResult {
         path,

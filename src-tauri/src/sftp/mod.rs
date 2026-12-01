@@ -36,6 +36,7 @@ pub use ops::{
 };
 pub use session::{connect_sftp, disconnect_sftp, probe_remote};
 pub use verify::{comparable, compare_trees, verify_landing, Side, TreeDiff};
+pub(crate) use transfer::numbered_name;
 pub use transfer::{
     conflicts_for, copy_remote_path, download_path, recopy_paths, upload_path, Conflict, Pairing,
     Tagged,
