@@ -6,15 +6,7 @@ use crate::models::*;
 use crate::ssh::SshAuth;
 
 
-/// Everything needed to open a connection to a saved server.
-pub(super) struct ServerTarget {
-    pub host: String,
-    pub port: u16,
-    pub auth: SshAuth,
-    pub jumps: Vec<JumpHop>,
-    /// The ProxyCommand to dial with; see `first_proxy`.
-    pub proxy: Option<crate::proxycmd::ProxyCommand>,
-}
+pub(crate) use crate::ssh::ServerTarget;
 
 /// Looks up a saved server and resolves the credential and chain named with it.
 ///
@@ -40,6 +32,7 @@ pub(super) fn server_target(
     let server = super::records::find_by_id(&data.servers, server_id).ok_or("Server not found")?;
     let jumps = jumps.unwrap_or(&[]);
     Ok(ServerTarget {
+        username: username.to_string(),
         host: server.host.clone(),
         port: server.port,
         auth: resolve_auth(data, secret_key, auth_type, auth_value, Some(server_id))?,

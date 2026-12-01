@@ -34,7 +34,8 @@ pub use ops::{
     create_local_dir, delete_local, delete_remote, mkdir, rename_local, rename_remote,
     set_mode_local, set_mode_remote, set_owner_local, set_owner_remote,
 };
-pub use session::{connect_sftp, disconnect_sftp, probe_remote};
+pub(crate) use session::connect_sftp;
+pub use session::{disconnect_sftp, probe_remote};
 pub use verify::{comparable, compare_trees, verify_landing, Side, TreeDiff};
 pub(crate) use transfer::numbered_name;
 pub use transfer::{

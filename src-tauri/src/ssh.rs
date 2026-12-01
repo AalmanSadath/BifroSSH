@@ -366,21 +366,31 @@ where
         .map_err(|e| host_key_error(&verifier, e))
 }
 
+/// Everything needed to open a connection to a saved server: where it is,
+/// who to log in as and with what, and the way there. Built by
+/// `commands::resolve::server_target` and carried whole down the connect
+/// paths that start from a saved host (SFTP, Containers, OS detection), which
+/// used to take each part as an argument of its own.
+pub(crate) struct ServerTarget {
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub auth: SshAuth,
+    pub jumps: Vec<JumpHop>,
+    /// The ProxyCommand to dial with; see `commands::resolve::first_proxy`.
+    pub proxy: Option<crate::proxycmd::ProxyCommand>,
+}
+
 /// A connection that is up, verified and authenticated, with nothing opened
 /// on it yet: what a panel with its own connection (SFTP, Containers) starts
 /// from. The connect is narrated into `sec`'s log, failures included.
-// Threaded straight through from the command layer, like connect_sftp.
-#[allow(clippy::too_many_arguments)]
 pub(crate) async fn connect_authenticated(
-    host: &str,
-    port: u16,
-    username: &str,
-    auth: &SshAuth,
+    target: &ServerTarget,
     sec: &ConnectSecurity,
-    jumps: &[JumpHop],
-    proxy: Option<&crate::proxycmd::ProxyCommand>,
     inactivity_timeout: Option<Duration>,
 ) -> Result<client::Handle<VerifyingHandler>> {
+    let ServerTarget { host, port, username, auth, jumps, proxy } = target;
+    let (host, port, proxy) = (host.as_str(), *port, proxy.as_ref());
     let config = client::Config { inactivity_timeout, ..Default::default() };
 
     // Resolution, the TCP connect, and every jump host in between.
@@ -401,18 +411,9 @@ pub(crate) async fn connect_authenticated(
     Ok(handle)
 }
 
-// Threaded straight through from the command layer, like connect_sftp.
-#[allow(clippy::too_many_arguments)]
-pub async fn exec_ssh_command(
-    host: &str,
-    port: u16,
-    username: &str,
-    auth: SshAuth,
-    command: &str,
-    sec: ConnectSecurity,
-    jumps: &[JumpHop],
-    proxy: Option<&crate::proxycmd::ProxyCommand>,
-) -> Result<String> {
+pub(crate) async fn exec_ssh_command(target: &ServerTarget, command: &str, sec: ConnectSecurity) -> Result<String> {
+    let ServerTarget { host, port, username, auth, jumps, proxy } = target;
+    let (host, port, proxy) = (host.as_str(), *port, proxy.as_ref());
     let config = client::Config {
         inactivity_timeout: Some(Duration::from_secs(15)),
         ..Default::default()
@@ -423,7 +424,7 @@ pub async fn exec_ssh_command(
     let verifier = HostKeyVerifier::new(sec.clone(), host, port, Some(username.to_string()));
     let mut handle = connect_verified(config, transport, verifier, VerifyingHandler::new).await?;
 
-    authenticate(&mut handle, &auth, &AuthContext::new(sec, username).with_host(host)).await?;
+    authenticate(&mut handle, auth, &AuthContext::new(sec, username).with_host(host)).await?;
 
     let mut channel = handle.channel_open_session().await?;
     channel.exec(true, command).await?;

@@ -44,16 +44,7 @@ pub async fn containers_connect(
     sec.log("auth", &format!("Connecting to \"{}\" port \"{}\" for its containers", target.host, target.port));
 
     let handle = timeout_pausable(
-        crate::ssh::connect_authenticated(
-            &target.host,
-            target.port,
-            &username,
-            &target.auth,
-            &sec,
-            &target.jumps,
-            target.proxy.as_ref(),
-            Some(Duration::from_secs(idle_secs as u64)),
-        ),
+        crate::ssh::connect_authenticated(&target, &sec, Some(Duration::from_secs(idle_secs as u64))),
         30,
         waiting,
     )

@@ -9,28 +9,18 @@ use tokio::sync::Mutex;
 use tokio::time::Duration;
 
 use crate::connect::ConnectSecurity;
-use crate::jump::JumpHop;
-use crate::ssh::SshAuth;
 
-// Threaded straight through from the command layer. Collapsing these into a
-// params struct belongs with the wider connect-path dedup, not here.
-#[allow(clippy::too_many_arguments)]
-pub async fn connect_sftp(
+pub(crate) async fn connect_sftp(
     sftp_state: &SftpClientState,
     session_id: &str,
-    host: &str,
-    port: u16,
-    username: &str,
-    auth: SshAuth,
+    target: &crate::ssh::ServerTarget,
     inactivity_timeout_secs: u32,
     sec: ConnectSecurity,
-    jumps: Vec<JumpHop>,
-    proxy: Option<crate::proxycmd::ProxyCommand>,
 ) -> Result<()> {
     // The countdown pauses while a host key or auth prompt is on screen.
     let waiting = Arc::clone(&sec.waiting);
     crate::commands::timeout_pausable(
-        connect_sftp_inner(sftp_state, session_id, host, port, username, auth, inactivity_timeout_secs, sec, jumps, proxy),
+        connect_sftp_inner(sftp_state, session_id, target, inactivity_timeout_secs, sec),
         30,
         waiting,
     )
@@ -38,33 +28,15 @@ pub async fn connect_sftp(
     .map_err(|_| anyhow!("Connection timed out after 30 seconds"))?
 }
 
-// Threaded straight through from the command layer. Collapsing these into a
-// params struct belongs with the wider connect-path dedup, not here.
-#[allow(clippy::too_many_arguments)]
 async fn connect_sftp_inner(
     sftp_state: &SftpClientState,
     session_id: &str,
-    host: &str,
-    port: u16,
-    username: &str,
-    auth: SshAuth,
+    target: &crate::ssh::ServerTarget,
     inactivity_timeout_secs: u32,
     sec: ConnectSecurity,
-    jumps: Vec<JumpHop>,
-    proxy: Option<crate::proxycmd::ProxyCommand>,
 ) -> Result<()> {
-    sec.log("auth", &format!("Starting SFTP connection to \"{}\" port \"{}\"", host, port));
-    let handle = crate::ssh::connect_authenticated(
-        host,
-        port,
-        username,
-        &auth,
-        &sec,
-        &jumps,
-        proxy.as_ref(),
-        Some(Duration::from_secs(inactivity_timeout_secs as u64)),
-    )
-    .await?;
+    sec.log("auth", &format!("Starting SFTP connection to \"{}\" port \"{}\"", target.host, target.port));
+    let handle = crate::ssh::connect_authenticated(target, &sec, Some(Duration::from_secs(inactivity_timeout_secs as u64))).await?;
 
     sec.log("network", "Opening session channel...");
     let channel = handle.channel_open_session().await?;
