@@ -60,6 +60,13 @@ pub struct KeyStore {
     /// a process already running as this user.
     #[serde(default)]
     pub always_ask: bool,
+    /// Set when the app is locked and cleared when it is unlocked, so a lock
+    /// outlasts the process. Without it, closing a locked app and starting it
+    /// again opened the vault from the keyring without asking, which undid
+    /// the lock for anyone who simply relaunched. Only honoured beside a
+    /// passphrase, since that is what has to open it again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
     /// Master key encrypted by a key in the Android Keystore that only a
     /// fingerprint can use. Android only, and only beside a passphrase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -360,6 +367,17 @@ fn read_secret_file(dir: &Path) -> Option<[u8; 32]> {
 /// allowed to hand back a key that decrypts nothing.
 pub fn unlock(dir: &Path) -> Result<Unlocked> {
     let store = load_keystore(dir)?;
+
+    // Locked when the app last closed: the keyring and .secret stay unread
+    // until the user opens the vault again themselves.
+    if store.locked && store.passphrase.is_some() {
+        return Ok(Unlocked {
+            key: [0u8; 32],
+            source: KeySource::Passphrase,
+            needs_passphrase: true,
+        });
+    }
+
     let file_key = read_secret_file(dir);
 
     if let (Some(blob), Some(kek)) = (store.keyring.as_deref(), crate::keyring::keyring_kek()) {
@@ -577,6 +595,16 @@ pub fn set_always_ask(dir: &Path, master: &[u8; 32], always_ask: bool) -> Result
     Ok(())
 }
 
+/// Records whether the app is locked, for the next launch to honour.
+pub fn set_locked(dir: &Path, locked: bool) -> Result<()> {
+    let mut store = load_keystore(dir)?;
+    if store.locked == locked {
+        return Ok(());
+    }
+    store.locked = locked;
+    save_keystore(dir, &store)
+}
+
 /// Puts things back the way they were: the key returns to the keyring and to
 /// .secret, and no passphrase is asked for again.
 pub fn clear_passphrase(dir: &Path, master: &[u8; 32]) -> Result<()> {
@@ -586,6 +614,9 @@ pub fn clear_passphrase(dir: &Path, master: &[u8; 32]) -> Result<()> {
     let mut store = load_keystore(dir)?;
     store.passphrase = None;
     store.always_ask = false;
+    // Without a passphrase the app cannot be locked, and a flag left behind
+    // would lock the next launch the moment a passphrase is set again.
+    store.locked = false;
     // Fingerprint and PIN are only offered beside a passphrase, which is the
     // way back when they fail. Without one they would be the only way in, and
     // both can stop working through no fault of the user's.
@@ -936,6 +967,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_lock_holds_across_launches_until_the_vault_is_opened() {
+        // .secret stands in for the keyring here: both hand the key over
+        // without asking, which is exactly what a lock has to stop.
+        let dir = temp_dir();
+        let master = key(7);
+        crate::store::write_private(&secret_file_path(&dir), &master).unwrap();
+        let mut store = load_keystore(&dir).unwrap();
+        store.passphrase = Some(new_passphrase_wrapper("pass", &master, PassphraseForm::Verbatim).unwrap());
+        save_keystore(&dir, &store).unwrap();
+        assert!(!unlock(&dir).unwrap().needs_passphrase);
+
+        set_locked(&dir, true).unwrap();
+        assert!(unlock(&dir).unwrap().needs_passphrase, "a relaunch opened a locked vault");
+        assert_eq!(unlock_with_passphrase(&dir, "pass").unwrap(), master);
+
+        set_locked(&dir, false).unwrap();
+        let reopened = unlock(&dir).unwrap();
+        assert!(!reopened.needs_passphrase);
+        assert_eq!(reopened.key, master);
+    }
+
+    #[test]
+    fn a_lock_without_a_passphrase_is_ignored() {
+        // Nothing could open it again, so the flag must not shut the door.
+        let dir = temp_dir();
+        crate::store::write_private(&secret_file_path(&dir), &key(8)).unwrap();
+        set_locked(&dir, true).unwrap();
+        assert!(!unlock(&dir).unwrap().needs_passphrase);
     }
 
     #[test]
