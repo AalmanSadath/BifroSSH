@@ -150,7 +150,8 @@ html, body, #root {
  * The connecting spinner runs for the whole of every connect and the status
  * dot pulses for as long as one is in progress, so "no animation" has to mean
  * something other than "hidden". Everything here still ends up where it was
- * going; it just gets there at once.
+ * going; it just gets there at once. The spinner is the exception, kept
+ * turning slowly in connecting.css: stopped, it looked like a hung connect.
  */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

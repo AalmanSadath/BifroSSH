@@ -87,6 +87,18 @@
   to { transform: rotate(360deg); }
 }
 
+/* With reduced motion the global rule in tokens.css runs every animation
+   once and stops it, which left this ring frozen part way round for the
+   whole connect, indistinguishable from a hang. It is the one sign that
+   work is still going on, so it keeps turning, at half speed. The class
+   outranks the global `*` selector, and both are !important. */
+@media (prefers-reduced-motion: reduce) {
+  .connecting-spinner:not(.connecting-spinner-error) {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
 .connecting-line {
   flex: 1;
   height: 2px;
