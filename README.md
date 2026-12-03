@@ -365,7 +365,11 @@ SHA-256 fingerprint:
 - One encrypted `.bfx` file holds hosts, identities, keys, tunnels, codeprints,
   themes, settings and known hosts, for moving to another machine or keeping a
   backup. Passwords and private keys can be left out.
-- Importing shows what the file holds and lets you pick what to bring in.
+- Importing shows what the file holds and lets you pick what to bring in. It
+  also points out hosts that would run a program on this computer (a proxy
+  command, a local shell) or trust their server more (new host keys added
+  without asking, agent or X11 forwarding), so a file from someone else cannot
+  weaken a connection quietly.
 - It only ever adds: anything already there is kept and reported as skipped, so
   importing the same file twice is safe. Settings are the exception, and replace
   yours if you tick them.
@@ -433,8 +437,16 @@ policies are available:
 A server presenting a different key than the one stored is what a
 man-in-the-middle looks like. Accept new and Strict refuse it outright. Ask
 shows both fingerprints with a warning and goes on only if you tick a box
-confirming the new key replaces the old one. A key marked `@revoked` is refused
-under every policy.
+confirming the new key replaces the old one. A key marked `@revoked`, in either
+`known_hosts` file, is refused under every policy.
+
+Some devices really do have more than one key, such as a Raspberry Pi booted
+from different SD cards. For those, a host can be set to **Allow several host
+keys**: on a changed key the prompt then offers to add the new key beside the
+stored one, behind the same confirming tick, and every key added is checked on
+each later connect. **Add new keys without asking** skips the prompt and notes
+it in the connection log, which also means a man-in-the-middle on that host
+would not be caught. The setting applies to every saved host at that address.
 
 ![Confirming a fingerprint on first connection](screenshots/HostKeyPrompt.png)
 
@@ -481,7 +493,9 @@ directory no longer copies the key along with the data.
 ### Locking
 
 - **Ctrl+Shift+L** closes the vault: the key is zeroed and dropped, and the
-  master passphrase is needed to open it again.
+  master passphrase is needed to open it again. A vault locked when the app is
+  closed stays locked at the next launch, rather than being reopened from the
+  keyring.
 - Settings can also lock after a period with no input from you (off unless you
   turn it on), when the desktop's screen lock comes on, and before the computer
   sleeps (both on by default), so unlocking the computer does not unlock the
