@@ -286,6 +286,16 @@
   background: var(--bg-hover);
 }
 
+/* Holds the scrolling list and, over it, the drop overlay, so the overlay
+   covers what is on screen however far the list is scrolled. */
+.sftp-list-area {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
 .sftp-table-wrap {
   flex: 1;
   overflow-y: auto;
