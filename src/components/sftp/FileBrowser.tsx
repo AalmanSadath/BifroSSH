@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { FileEntry, SftpBookmark } from '../../types';
 import SftpDialog from '../shared/SftpDialog';
 import { useDismissOnOutside } from '../shared/useDismissOnOutside';
@@ -131,6 +131,15 @@ export default function FileBrowser({ title, icon, path, home, entries, loading,
     setSelectedPaths(new Set());
     lastClickIdxRef.current = -1;
     setFilter(null);
+  }, [path]);
+
+  // A new folder opens at the top. The list is the same element from one
+  // folder to the next and kept its offset, so a short folder opened from far
+  // down a long one sat above the view and the pane looked empty. Before
+  // paint, so the old offset never shows; on the path only, so refreshing a
+  // folder keeps its place.
+  useLayoutEffect(() => {
+    if (wrapRef.current) wrapRef.current.scrollTop = 0;
   }, [path]);
 
   // A different filter is a different list; the selection meant the old one.
@@ -510,112 +519,117 @@ export default function FileBrowser({ title, icon, path, home, entries, loading,
         </div>
       )}
 
-      <div
-        className="sftp-table-wrap"
-        ref={wrapRef}
-        tabIndex={0}
-        onKeyDown={handleKeyDown}
-        onDragOver={handleDragOver}
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, entry: null }); }}
-      >
-        <table className="sftp-table" ref={tableRef}>
-          <colgroup>
-            {colWidths.map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}
-          </colgroup>
-          <thead>
-            <tr>
-              {HEADERS.map((h, i) => (
-                <th key={h} onClick={() => { if (sortCol === h) setSortAsc(v => !v); else { setSortCol(h); setSortAsc(true); } }} style={{ cursor: 'pointer' }}>
-                  <span className="sftp-th-label">
-                    {h}
-                    {sortCol === h && <span className="sftp-sort-arrow">{sortAsc ? '▲' : '▼'}</span>}
-                  </span>
-                  {i < HEADERS.length - 1 && (
-                    <div className="sftp-col-handle" onMouseDown={(e) => { e.stopPropagation(); startResize(i, e); }} />
-                  )}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {newFolderName !== null && (
-              <tr className="sftp-row">
-                <td colSpan={HEADERS.length}>
-                  <div className="sftp-name-cell">
-                    <FolderIcon />
-                    <input
-                      ref={newFolderInputRef}
-                      className="sftp-inline-input"
-                      value={newFolderName}
-                      onChange={(e) => setNewFolderName(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') commitNewFolder(); if (e.key === 'Escape') setNewFolderName(null); }}
-                      onBlur={commitNewFolder}
-                      placeholder="Folder name"
-                    />
-                  </div>
-                </td>
+      {/* The drop overlay sits against this rather than the scrolling list,
+          where inset: 0 meant the top of the content and a scrolled list
+          showed the box cut off. */}
+      <div className="sftp-list-area">
+        <div
+          className="sftp-table-wrap"
+          ref={wrapRef}
+          tabIndex={0}
+          onKeyDown={handleKeyDown}
+          onDragOver={handleDragOver}
+          onDragEnter={handleDragEnter}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          onContextMenu={(e) => { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, entry: null }); }}
+        >
+          <table className="sftp-table" ref={tableRef}>
+            <colgroup>
+              {colWidths.map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}
+            </colgroup>
+            <thead>
+              <tr>
+                {HEADERS.map((h, i) => (
+                  <th key={h} onClick={() => { if (sortCol === h) setSortAsc(v => !v); else { setSortCol(h); setSortAsc(true); } }} style={{ cursor: 'pointer' }}>
+                    <span className="sftp-th-label">
+                      {h}
+                      {sortCol === h && <span className="sftp-sort-arrow">{sortAsc ? '▲' : '▼'}</span>}
+                    </span>
+                    {i < HEADERS.length - 1 && (
+                      <div className="sftp-col-handle" onMouseDown={(e) => { e.stopPropagation(); startResize(i, e); }} />
+                    )}
+                  </th>
+                ))}
               </tr>
-            )}
-            {loading && entries.length === 0 ? (
-              <tr><td colSpan={HEADERS.length} className="sftp-status-cell">Loading…</td></tr>
-            ) : error ? (
-              <tr><td colSpan={HEADERS.length} className="sftp-status-cell sftp-cell-error">{error}</td></tr>
-            ) : visible.map((entry, idx) => (
-              <tr
-                key={entry.path}
-                data-idx={idx}
-                className={`sftp-row${selectedPaths.has(entry.path) ? ' sftp-row-selected' : ''}${rowDropPath === entry.path ? ' sftp-row-drop-target' : ''}`}
-                // Not on Android, where a long press would start a drag rather
-                // than open the menu, and the other pane is never in view.
-                draggable={!isAndroid && entry.name !== '..'}
-                // A tap opens a folder on a phone, which has no double-click.
-                onClick={(e) => (isAndroid && entry.is_dir ? onNavigate(entry.path) : handleRowClick(e, entry, idx))}
-                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setContextMenu({ x: e.clientX, y: e.clientY, entry }); }}
-                onDragStart={(e) => entry.name !== '..' && handleDragStart(e, entry)}
-                onDragEnd={handleDragEnd}
-                onDragOver={entry.is_dir ? (e) => handleRowDragOver(e, entry) : undefined}
-                onDragLeave={entry.is_dir ? () => setRowDropPath((p) => (p === entry.path ? null : p)) : undefined}
-                onDrop={entry.is_dir ? (e) => handleRowDrop(e, entry) : undefined}
-                onDoubleClick={() => (entry.is_dir ? onNavigate(entry.path) : onOpen?.(entry))}
-                title={entry.is_dir ? hint('Double-click to open') : entry.name}
-              >
-                <td>
-                  <div className="sftp-name-cell">
-                    {entry.is_dir ? <FolderIcon /> : <FileIcon />}
-                    {renamingEntry?.entry.path === entry.path ? (
+            </thead>
+            <tbody>
+              {newFolderName !== null && (
+                <tr className="sftp-row">
+                  <td colSpan={HEADERS.length}>
+                    <div className="sftp-name-cell">
+                      <FolderIcon />
                       <input
-                        ref={renameInputRef}
+                        ref={newFolderInputRef}
                         className="sftp-inline-input"
-                        value={renamingEntry.value}
-                        onChange={(e) => setRenamingEntry({ ...renamingEntry, value: e.target.value })}
-                        onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') setRenamingEntry(null); }}
-                        onBlur={commitRename}
-                        onClick={(e) => e.stopPropagation()}
+                        value={newFolderName}
+                        onChange={(e) => setNewFolderName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') commitNewFolder(); if (e.key === 'Escape') setNewFolderName(null); }}
+                        onBlur={commitNewFolder}
+                        placeholder="Folder name"
                       />
-                    ) : (
-                      <span className="sftp-name-text">{entry.name}</span>
-                    )}
-                    {!renamingEntry && entry.symlink && (
-                      <span className="sftp-link-tag" title={hint("A symbolic link. Size and type are its target's.")}>
-                        link
-                      </span>
-                    )}
-                    {!renamingEntry && entry.permissions && (
-                      <span className="sftp-perms">{entry.permissions}</span>
-                    )}
-                  </div>
-                </td>
-                <td>{formatDate(entry.modified)}</td>
-                <td>{formatSize(entry.size, entry.is_dir)}</td>
-                <td className="sftp-owner-cell" title={entry.owner}>{entry.owner}</td>
-                <td>{entry.kind}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                    </div>
+                  </td>
+                </tr>
+              )}
+              {loading && entries.length === 0 ? (
+                <tr><td colSpan={HEADERS.length} className="sftp-status-cell">Loading…</td></tr>
+              ) : error ? (
+                <tr><td colSpan={HEADERS.length} className="sftp-status-cell sftp-cell-error">{error}</td></tr>
+              ) : visible.map((entry, idx) => (
+                <tr
+                  key={entry.path}
+                  data-idx={idx}
+                  className={`sftp-row${selectedPaths.has(entry.path) ? ' sftp-row-selected' : ''}${rowDropPath === entry.path ? ' sftp-row-drop-target' : ''}`}
+                  // Not on Android, where a long press would start a drag rather
+                  // than open the menu, and the other pane is never in view.
+                  draggable={!isAndroid && entry.name !== '..'}
+                  // A tap opens a folder on a phone, which has no double-click.
+                  onClick={(e) => (isAndroid && entry.is_dir ? onNavigate(entry.path) : handleRowClick(e, entry, idx))}
+                  onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setContextMenu({ x: e.clientX, y: e.clientY, entry }); }}
+                  onDragStart={(e) => entry.name !== '..' && handleDragStart(e, entry)}
+                  onDragEnd={handleDragEnd}
+                  onDragOver={entry.is_dir ? (e) => handleRowDragOver(e, entry) : undefined}
+                  onDragLeave={entry.is_dir ? () => setRowDropPath((p) => (p === entry.path ? null : p)) : undefined}
+                  onDrop={entry.is_dir ? (e) => handleRowDrop(e, entry) : undefined}
+                  onDoubleClick={() => (entry.is_dir ? onNavigate(entry.path) : onOpen?.(entry))}
+                  title={entry.is_dir ? hint('Double-click to open') : entry.name}
+                >
+                  <td>
+                    <div className="sftp-name-cell">
+                      {entry.is_dir ? <FolderIcon /> : <FileIcon />}
+                      {renamingEntry?.entry.path === entry.path ? (
+                        <input
+                          ref={renameInputRef}
+                          className="sftp-inline-input"
+                          value={renamingEntry.value}
+                          onChange={(e) => setRenamingEntry({ ...renamingEntry, value: e.target.value })}
+                          onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') setRenamingEntry(null); }}
+                          onBlur={commitRename}
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      ) : (
+                        <span className="sftp-name-text">{entry.name}</span>
+                      )}
+                      {!renamingEntry && entry.symlink && (
+                        <span className="sftp-link-tag" title={hint("A symbolic link. Size and type are its target's.")}>
+                          link
+                        </span>
+                      )}
+                      {!renamingEntry && entry.permissions && (
+                        <span className="sftp-perms">{entry.permissions}</span>
+                      )}
+                    </div>
+                  </td>
+                  <td>{formatDate(entry.modified)}</td>
+                  <td>{formatSize(entry.size, entry.is_dir)}</td>
+                  <td className="sftp-owner-cell" title={entry.owner}>{entry.owner}</td>
+                  <td>{entry.kind}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {isDropTarget && (
           <div className="sftp-drop-overlay"><span>Drop to copy here</span></div>
         )}
