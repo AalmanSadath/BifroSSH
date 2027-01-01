@@ -247,4 +247,23 @@
   .card-edit-btn {
     opacity: 1;
   }
+
+  /* What is pressed turns a shade lighter, or darker in a light theme. Chrome
+     holds :active for a moment, so a quick tap shows too. A shadow filling the
+     box, since it lies over any background, accent buttons included, and under
+     the text. Not on a card when the press is on a button inside it. */
+  :is(
+    button:not(:disabled),
+    a,
+    .tab,
+    .host-card,
+    .pf-card,
+    .recordings-row,
+    .picker-row,
+    .sftp-dropdown-checkbox,
+    .te-color-swatch
+  ):active:not(:has(button:active)),
+  .sftp-row:active:not(:has(button:active)) > td {
+    box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--text-primary) 18%, transparent);
+  }
 }

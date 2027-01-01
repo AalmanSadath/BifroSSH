@@ -29,6 +29,10 @@ import { THEMES } from '../styles/themes';
 import { isAndroid } from '../platform';
 import { applyLatch } from '../keyLatch';
 import { useTouchScroll } from './useTouchScroll';
+import { offsetAt, useTouchSelection } from './useTouchSelection';
+import TerminalSelection from './TerminalSelection';
+import { cursorMove, cursorRoom, gridOf } from '../touchSelect';
+import { attachAndroidInput, cursorKeys, type AndroidInput } from '../androidInput';
 import { KEYBAR_EVENT, type KeyBarKey } from './TerminalKeyBar';
 import ConfirmModal from './shared/ConfirmModal';
 import '@xterm/xterm/css/xterm.css';
@@ -56,6 +60,21 @@ interface ZmodemPick {
   mode: 'folder' | 'files';
   startDir?: string;
   resolve: (chosen: string | string[] | null) => void;
+}
+
+/** How far off the line being typed a tap still counts as on it. */
+const TAP_SLOP_PX = 12;
+
+/** The shell's cursor, as an offset into the buffer (see touchSelect). */
+function cursorAt(term: Terminal): number {
+  const buf = term.buffer.active;
+  return (buf.baseY + buf.cursorY) * term.cols + buf.cursorX;
+}
+
+/** The end of the prompt, the same way, where the shell says. */
+function typedFrom(term: Terminal, commands: CommandTracker | null): number | undefined {
+  const from = commands?.typedFrom();
+  return from ? from.row * term.cols + from.column : undefined;
 }
 
 /** A container tab's command ending sooner than this, and failing, is kept open to be read. */
@@ -130,6 +149,7 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
   markActivityRef.current = markActivity;
   const highlighterRef = useRef<Highlighter | null>(null);
   const commandsRef = useRef<CommandTracker | null>(null);
+  const androidInputRef = useRef<AndroidInput | null>(null);
   const suggesterRef = useRef<Suggester | null>(null);
   /** What the suggester reads each time it looks; a ref for the same reason as the highlighter's. */
   const suggestStateRef = useRef({ enabled: false, history: [] as string[] });
@@ -434,10 +454,13 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     // Capture phase: xterm registers its own contextmenu handler on the
     // element inside this container.
     // Not on Android, where a long press is the context menu: holding a
-    // finger down to stop a fling would paste. The key bar has Paste.
+    // finger down to stop a fling would paste. The bar over a selection has Paste.
     const onContextMenu = (ev: MouseEvent) => {
       ev.preventDefault();
-      if (!isAndroid) pasteFromClipboard();
+      // xterm's own handler would put the selection in its hidden text box,
+      // where the touch keyboard would take it for something typed.
+      if (isAndroid) ev.stopPropagation();
+      else pasteFromClipboard();
     };
     container.addEventListener('contextmenu', onContextMenu, true);
 
@@ -451,9 +474,10 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     // stays for anyone who reaches for it.
     // Left button only: the right button is the paste, and copying on its
     // release would overwrite the clipboard with the selection just after
-    // reading it.
+    // reading it. Not on Android, where a selection is adjusted by its handles
+    // and copied by its Copy button.
     const onMouseUp = (ev: MouseEvent) => {
-      if (ev.button !== 0 || !term.hasSelection()) return;
+      if (isAndroid || ev.button !== 0 || !term.hasSelection()) return;
       navigator.clipboard.writeText(term.getSelection()).catch(() => {});
     };
     container.addEventListener('mouseup', onMouseUp);
@@ -467,6 +491,13 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     // from another application did not.
     term.attachCustomKeyEventHandler((ev) => {
       if (ev.type !== 'keydown') return true;
+      // The paste button on a touch keyboard presses Ctrl+V. A real keyboard's
+      // says which physical key it was, and stays the control character.
+      if (isAndroid && ev.ctrlKey && !ev.altKey && !ev.code && ev.key.toLowerCase() === 'v') {
+        ev.preventDefault();
+        pasteFromClipboard();
+        return false;
+      }
       // Only the terminal's own three. By default they are Ctrl+Shift, not
       // Ctrl: a bare Ctrl+F is a control character the remote shell, less and
       // vim all want, and taking it would break them. An action the user
@@ -509,7 +540,7 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     });
 
     term.onData((typed) => {
-      // Ctrl or Alt latched on the extra-key bar applies to this.
+      // Ctrl, Alt or Shift latched on the extra-key bar applies to this.
       const data = applyLatch(typed);
       // A transfer owns the session while it runs: anything typed would land
       // in the middle of the protocol. Ctrl+C is the way out.
@@ -533,6 +564,9 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     });
 
     term.onSelectionChange(() => {
+      // By touch, clearing it here would take it from under the finger as it
+      // passed the cursor, and a full-screen program has text down there.
+      if (isAndroid) return;
       const pos = term.getSelectionPosition();
       if (!pos) return;
       const buf = term.buffer.active;
@@ -540,6 +574,19 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
       const cursorAbsRow = buf.baseY + buf.cursorY + 1;
       if (pos.end.y > cursorAbsRow) term.clearSelection();
     });
+
+    if (isAndroid) {
+      androidInputRef.current = attachAndroidInput(term, {
+        // A full-screen program's screen does not say where its text ends.
+        room: () => (term.buffer.active.type === 'normal'
+          ? cursorRoom(gridOf(term), cursorAt(term), typedFrom(term, commandsRef.current))
+          : null),
+        paste: (text) => {
+          highlighterRef.current?.markInput();
+          term.paste(text);
+        },
+      });
+    }
 
     // What the tab menu reaches for when it is asked for a transcript.
     registerTerminal(tabId, term);
@@ -583,6 +630,8 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
       suggesterRef.current?.dispose();
       suggesterRef.current = null;
       commandsRef.current?.dispose();
+      androidInputRef.current?.dispose();
+      androidInputRef.current = null;
       commandsRef.current = null;
       unregisterTerminal(tabId);
       container.removeEventListener('contextmenu', onContextMenu, true);
@@ -812,8 +861,8 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
       const term = termRef.current;
       if (!term) return;
       const key = (e as CustomEvent<KeyBarKey>).detail;
-      if (key === 'paste') {
-        pasteRef.current?.();
+      if (key === 'keyboard') {
+        androidInputRef.current?.toggle();
         return;
       }
       if (typeof key === 'object' && 'paste' in key) {
@@ -824,18 +873,46 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
       }
       const app = term.modes.applicationCursorKeysMode;
       const csi = (final: string) => (app ? `\x1bO${final}` : `\x1b[${final}`);
-      const seq = typeof key === 'object' ? key.text : {
+      const seq = {
         esc: '\x1b', tab: '\t',
         up: csi('A'), down: csi('B'), right: csi('C'), left: csi('D'),
         home: csi('H'), end: csi('F'), pgup: '\x1b[5~', pgdn: '\x1b[6~',
       }[key];
       term.input(seq, true);
+      androidInputRef.current?.reset();
     };
     window.addEventListener(KEYBAR_EVENT, onKey);
     return () => window.removeEventListener(KEYBAR_EVENT, onKey);
   }, [focused]);
 
-  useTouchScroll(containerRef, termRef, (step) => zoomSession(tabId, step), tabId);
+  const selectingRef = useRef(false);
+  useTouchScroll(containerRef, termRef, (step) => zoomSession(tabId, step), selectingRef, tabId);
+
+  // A tap on the line being typed brings the keyboard up, and with it up puts
+  // the shell's cursor there, by sending the arrows that get it there. A tap
+  // on output does neither. A full-screen program has no such line to find, so
+  // there any tap brings the keyboard; one that asked for the mouse gets the
+  // tap as a click from xterm too, and no arrows, since they would scroll it.
+  const onTap = (x: number, y: number) => {
+    const term = termRef.current;
+    const input = androidInputRef.current;
+    if (!term || !input) return;
+    if (term.buffer.active.type !== 'normal') {
+      input.open();
+      return;
+    }
+    // A row is thinner than a fingertip, so a near miss counts.
+    let moves: number | null = null;
+    for (const dy of [0, -TAP_SLOP_PX, TAP_SLOP_PX]) {
+      const tap = offsetAt(term, x, y + dy, true);
+      if (tap !== null) moves ??= cursorMove(gridOf(term), cursorAt(term), tap, typedFrom(term, commandsRef.current));
+    }
+    if (moves === null || input.open()) return;
+    if (!moves || term.modes.mouseTrackingMode !== 'none') return;
+    term.input(cursorKeys(term, moves), true);
+    input.reset();
+  };
+  const { selected, drag } = useTouchSelection(containerRef, termRef, selectingRef, onTap, isAndroid, tabId);
 
   // Re-runs as the query or the toggles change, so the count and highlights
   // track what is in the box rather than waiting for Enter.
@@ -1039,6 +1116,10 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
           theme effect, so neither the padding around the canvas nor any
           slack under it can be left showing another colour. */}
       <div ref={containerRef} className="terminal-container" />
+      {/* Not over a search, which marks its matches by selecting them. */}
+      {selected && !searchOpen && termRef.current && (
+        <TerminalSelection term={termRef.current} drag={drag} onPaste={() => pasteRef.current?.()} />
+      )}
       {/* Mounted as long as it is wanted, session or not, so a drop and a
           reconnect do not resize the terminal twice. */}
       {monitorShown && <MonitorBar sessionId={sessionId} visible={visible} />}

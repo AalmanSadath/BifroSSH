@@ -345,7 +345,6 @@
   text-align: left;
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
-  -webkit-tap-highlight-color: transparent;
 }
 
 .settings-card:active {

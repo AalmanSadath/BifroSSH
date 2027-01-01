@@ -13,12 +13,14 @@ import type { Terminal } from '@xterm/xterm';
  * other list on the phone does, and a finger put down stops it there.
  *
  * `onPinch` is called with 1 or -1 for a step bigger or smaller. `resetKey`
- * re-attaches the handlers, as a new tab does.
+ * re-attaches the handlers, as a new tab does. While `selectingRef` is set the
+ * finger is selecting text (useTouchSelection) and scrolls nothing.
  */
 export function useTouchScroll(
   containerRef: RefObject<HTMLDivElement | null>,
   termRef: RefObject<Terminal | null>,
   onPinch: (step: 1 | -1) => void,
+  selectingRef: RefObject<boolean>,
   resetKey: string,
 ) {
   // Read through a ref: the handlers are attached once per tab, and the
@@ -79,7 +81,7 @@ export function useTouchScroll(
         }
         return;
       }
-      if (lastY === null || e.touches.length !== 1) return;
+      if (selectingRef.current || lastY === null || e.touches.length !== 1) return;
       const y = e.touches[0].clientY;
       e.preventDefault();
       scrollBy(lastY - y);
@@ -90,6 +92,7 @@ export function useTouchScroll(
     const onEnd = (e: TouchEvent) => {
       if (lastY === null) return;
       lastY = null;
+      if (selectingRef.current) return;
       const first = samples[0];
       const last = samples[samples.length - 1];
       // A finger held still before it lifted is a stop, not a flick.
@@ -117,5 +120,5 @@ export function useTouchScroll(
       container.removeEventListener('touchend', onEnd);
       container.removeEventListener('touchcancel', onEnd);
     };
-  }, [containerRef, termRef, resetKey]);
+  }, [containerRef, termRef, selectingRef, resetKey]);
 }
