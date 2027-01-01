@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getLatch, subscribeLatch, toggleLatch, type Latch } from '../keyLatch';
 import { createKeyRepeat } from '../keyRepeat';
+import { keyboardUp, onKeyboardChange } from '../softKeyboard';
 
 /** What a key on the bar asks the focused terminal for. */
 export type KeyBarKey =
   | 'esc' | 'tab' | 'up' | 'down' | 'left' | 'right'
-  | 'home' | 'end' | 'pgup' | 'pgdn' | 'paste'
+  | 'home' | 'end' | 'pgup' | 'pgdn' | 'keyboard'
   /** Text from elsewhere (an Android share), pasted as the clipboard is. */
   | { paste: string };
 
@@ -24,11 +25,14 @@ function ArrowIcon({ direction }: { direction: Direction }) {
   );
 }
 
-function PasteIcon() {
+/** With an arrow under it for which way the keyboard will go. */
+function KeyboardIcon() {
+  const up = useSyncExternalStore(onKeyboardChange, keyboardUp);
   return (
     <svg className="keybar-icon" viewBox="0 0 24 24" aria-hidden>
-      <path d="M9 4H6a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3" />
-      <rect x="9" y="2" width="6" height="4" rx="1" />
+      <rect x="2" y="3" width="20" height="12" rx="2" />
+      <path d="M6 7h.01M10 7h.01M14 7h.01M18 7h.01M8 11h8" />
+      <path d={up ? 'M9 19l3 3 3-3' : 'M9 22l3-3 3 3'} />
     </svg>
   );
 }
@@ -62,7 +66,7 @@ const KEYS: BarKey[] = [
   arrow('Down', 'down'),
   arrow('Right', 'right'),
   { label: 'PgDn', key: 'pgdn', repeats: true },
-  { label: 'Paste', key: 'paste', icon: <PasteIcon /> },
+  { label: 'Keyboard', key: 'keyboard', icon: <KeyboardIcon /> },
 ];
 
 function press(key: KeyBarKey) {

@@ -37,6 +37,10 @@
 .terminal-container {
   flex: 1;
   overflow: hidden;
+  /* Hidden can still be scrolled by the browser, and was: an opening touch
+     keyboard made it go looking for xterm's text box, which was still placed
+     for the taller terminal, and every row went out of sight. */
+  overflow: clip;
   padding: 4px;
   background: var(--term-bg, #0d1117);
   min-height: 0;

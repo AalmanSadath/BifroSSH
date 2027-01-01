@@ -12,6 +12,7 @@
 import type { Terminal } from '@xterm/xterm';
 import { getLatch } from './keyLatch';
 import { PAD, editOf, paddedBox } from './imeEdit';
+import { dropKeyboard, keyboardUp, keyboardWanted, onKeyboardChange, wantKeyboard } from './softKeyboard';
 
 /** The caret arrows that `count` characters take, in the mode the program set. */
 export function cursorKeys(term: Terminal, count: number): string {
@@ -22,6 +23,10 @@ export function cursorKeys(term: Terminal, count: number): string {
 export interface AndroidInput {
   /** The shell's line moved on without the keyboard: start the box over. */
   reset(): void;
+  /** Brings the keyboard up; false when it has been asked for already. */
+  open(): boolean;
+  /** Puts the keyboard away if it is up, and brings it up if not. */
+  toggle(): void;
   dispose(): void;
 }
 
@@ -43,7 +48,12 @@ export function attachAndroidInput(term: Terminal, { room, paste }: Options): An
   // that, but some keyboards ignore it in web pages; none corrects an address,
   // and those also get a / beside the spacebar.
   box.setAttribute('autocomplete', 'off');
-  box.setAttribute('inputmode', 'url');
+  // With none, the box has the focus and no keyboard (see softKeyboard).
+  const setMode = () => {
+    const mode = keyboardWanted() ? 'url' : 'none';
+    if (box.getAttribute('inputmode') !== mode) box.setAttribute('inputmode', mode);
+  };
+  setMode();
   box.setAttribute('enterkeyhint', 'enter');
 
   let state = paddedBox();
@@ -153,15 +163,33 @@ export function attachAndroidInput(term: Terminal, { room, paste }: Options): An
   root.addEventListener('keydown', onKeyDown, true);
   root.addEventListener('focusin', onFocus);
   document.addEventListener('selectionchange', onSelection);
+  const stopMode = onKeyboardChange(setMode);
   // A real key, which xterm has handled. It empties the box on some of them.
   const keys = term.onKey(() => {
     composing = false;
     reset();
   });
 
+  const open = () => {
+    if (keyboardWanted()) return false;
+    wantKeyboard();
+    // Android looks at the mode when a field takes the focus.
+    box.blur();
+    term.focus();
+    return true;
+  };
+
   return {
     reset,
+    open,
+    toggle() {
+      const up = keyboardUp();
+      // Also when it was asked for and never came, so that it can be again.
+      dropKeyboard();
+      if (!up) open();
+    },
     dispose() {
+      stopMode();
       clearTimeout(settle);
       root.removeEventListener('input', onInput, true);
       root.removeEventListener('compositionstart', onComposition, true);

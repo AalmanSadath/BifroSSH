@@ -62,6 +62,9 @@ interface ZmodemPick {
   resolve: (chosen: string | string[] | null) => void;
 }
 
+/** How far off the line being typed a tap still counts as on it. */
+const TAP_SLOP_PX = 12;
+
 /** The shell's cursor, as an offset into the buffer (see touchSelect). */
 function cursorAt(term: Terminal): number {
   const buf = term.buffer.active;
@@ -451,7 +454,7 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     // Capture phase: xterm registers its own contextmenu handler on the
     // element inside this container.
     // Not on Android, where a long press is the context menu: holding a
-    // finger down to stop a fling would paste. The key bar has Paste.
+    // finger down to stop a fling would paste. The bar over a selection has Paste.
     const onContextMenu = (ev: MouseEvent) => {
       ev.preventDefault();
       // xterm's own handler would put the selection in its hidden text box,
@@ -858,8 +861,8 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
       const term = termRef.current;
       if (!term) return;
       const key = (e as CustomEvent<KeyBarKey>).detail;
-      if (key === 'paste') {
-        pasteRef.current?.();
+      if (key === 'keyboard') {
+        androidInputRef.current?.toggle();
         return;
       }
       if (typeof key === 'object' && 'paste' in key) {
@@ -885,21 +888,29 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
   const selectingRef = useRef(false);
   useTouchScroll(containerRef, termRef, (step) => zoomSession(tabId, step), selectingRef, tabId);
 
-  // A tap on the command line puts the shell's cursor there, by sending the
-  // arrows that get it there. Only in a terminal that already has the
-  // keyboard: the tap that opens it is just that. A program that asked for
-  // the mouse gets the tap as a click from xterm, and any other full-screen
-  // one is left alone, since arrows would scroll it.
+  // A tap on the line being typed brings the keyboard up, and with it up puts
+  // the shell's cursor there, by sending the arrows that get it there. A tap
+  // on output does neither. A full-screen program has no such line to find, so
+  // there any tap brings the keyboard; one that asked for the mouse gets the
+  // tap as a click from xterm too, and no arrows, since they would scroll it.
   const onTap = (x: number, y: number) => {
     const term = termRef.current;
-    if (!term || document.activeElement !== term.textarea) return;
-    if (term.buffer.active.type !== 'normal' || term.modes.mouseTrackingMode !== 'none') return;
-    const tap = offsetAt(term, x, y, true);
-    if (tap === null) return;
-    const moves = cursorMove(gridOf(term), cursorAt(term), tap, typedFrom(term, commandsRef.current));
-    if (!moves) return;
+    const input = androidInputRef.current;
+    if (!term || !input) return;
+    if (term.buffer.active.type !== 'normal') {
+      input.open();
+      return;
+    }
+    // A row is thinner than a fingertip, so a near miss counts.
+    let moves: number | null = null;
+    for (const dy of [0, -TAP_SLOP_PX, TAP_SLOP_PX]) {
+      const tap = offsetAt(term, x, y + dy, true);
+      if (tap !== null) moves ??= cursorMove(gridOf(term), cursorAt(term), tap, typedFrom(term, commandsRef.current));
+    }
+    if (moves === null || input.open()) return;
+    if (!moves || term.modes.mouseTrackingMode !== 'none') return;
     term.input(cursorKeys(term, moves), true);
-    androidInputRef.current?.reset();
+    input.reset();
   };
   const { selected, drag } = useTouchSelection(containerRef, termRef, selectingRef, onTap, isAndroid, tabId);
 
