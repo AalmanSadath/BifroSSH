@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getLatch, subscribeLatch, toggleLatch, type Latch } from '../keyLatch';
+import { createKeyRepeat } from '../keyRepeat';
 
 /** What a key on the bar asks the focused terminal for. */
 export type KeyBarKey =
@@ -37,10 +38,12 @@ interface BarKey {
   label: string;
   key: KeyBarKey | { latch: keyof Latch };
   icon?: React.ReactNode;
+  /** Keeps going while held, as the keys that move do on a keyboard. */
+  repeats?: boolean;
 }
 
 const arrow = (label: string, key: Direction): BarKey =>
-  ({ label, key, icon: <ArrowIcon direction={key} /> });
+  ({ label, key, icon: <ArrowIcon direction={key} />, repeats: true });
 
 /** Two rows of seven, with the arrows in the T a keyboard has them in. Only
     what a touch keyboard lacks: symbols are on all of them. */
@@ -50,7 +53,7 @@ const KEYS: BarKey[] = [
   { label: 'Home', key: 'home' },
   arrow('Up', 'up'),
   { label: 'End', key: 'end' },
-  { label: 'PgUp', key: 'pgup' },
+  { label: 'PgUp', key: 'pgup', repeats: true },
   { label: 'Shift', key: { latch: 'shift' } },
 
   { label: 'Ctrl', key: { latch: 'ctrl' } },
@@ -58,13 +61,16 @@ const KEYS: BarKey[] = [
   arrow('Left', 'left'),
   arrow('Down', 'down'),
   arrow('Right', 'right'),
-  { label: 'PgDn', key: 'pgdn' },
+  { label: 'PgDn', key: 'pgdn', repeats: true },
   { label: 'Paste', key: 'paste', icon: <PasteIcon /> },
 ];
 
 function press(key: KeyBarKey) {
   window.dispatchEvent(new CustomEvent<KeyBarKey>(KEYBAR_EVENT, { detail: key }));
 }
+
+/** A click this soon after a finger lifted is that same touch. */
+const SAME_TOUCH_MS = 500;
 
 /**
  * The keys a touch keyboard does not have, in two rows above it.
@@ -73,13 +79,37 @@ function press(key: KeyBarKey) {
  * terminal and fold the keyboard away under the finger. The keys go to the
  * focused terminal as an event, which turns them into what its modes call
  * for.
+ *
+ * Most act on click. The ones that repeat act on the press itself, since a
+ * long press never becomes a click; the click a short one does become is
+ * dropped, while one that came from no touch (TalkBack) still counts.
  */
 export default function TerminalKeyBar() {
   const latch = useSyncExternalStore(subscribeLatch, getLatch);
+  const [repeat] = useState(createKeyRepeat);
+  const liftedAt = useRef(-Infinity);
+
+  // Whatever hides the page can take the finger's release with it, and the
+  // key would go on by itself in a shell nobody is looking at.
+  useEffect(() => {
+    const stop = () => repeat.stop();
+    window.addEventListener('blur', stop);
+    document.addEventListener('visibilitychange', stop);
+    return () => {
+      stop();
+      window.removeEventListener('blur', stop);
+      document.removeEventListener('visibilitychange', stop);
+    };
+  }, [repeat]);
+
+  const release = () => {
+    repeat.stop();
+    liftedAt.current = performance.now();
+  };
 
   return (
     <div className="keybar" onContextMenu={(e) => e.preventDefault()}>
-      {KEYS.map(({ label, key, icon }) => {
+      {KEYS.map(({ label, key, icon, repeats }) => {
         if (typeof key === 'object' && 'latch' in key) {
           const on = latch[key.latch];
           return (
@@ -99,8 +129,17 @@ export default function TerminalKeyBar() {
             key={label}
             className="keybar-key"
             aria-label={icon ? label : undefined}
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={() => press(key)}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              if (repeats) repeat.start(() => press(key));
+            }}
+            onPointerUp={repeats ? release : undefined}
+            onPointerCancel={repeats ? release : undefined}
+            onLostPointerCapture={repeats ? release : undefined}
+            onClick={() => {
+              if (repeats && performance.now() - liftedAt.current < SAME_TOUCH_MS) return;
+              press(key);
+            }}
           >
             {icon ?? label}
           </button>

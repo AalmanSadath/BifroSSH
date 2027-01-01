@@ -400,7 +400,7 @@ The phone app has the same hosts, terminal, SFTP, keys, tunnels and vault, plus:
 - **Fingerprint or app PIN unlock**, with the master passphrase as the way back
   in. Five wrong PINs switch the PIN off.
 - **An extra key bar** above the keyboard: Esc, Tab, Ctrl, Alt, Shift, the arrows,
-  paging and paste.
+  paging and paste. Hold an arrow to keep moving.
 - **Connections stay open in the background**, with a notification that counts
   them and can disconnect them all. Optionally kept alive with the screen off too.
 - **Lock after leaving the app**, immediately or after a few minutes.
