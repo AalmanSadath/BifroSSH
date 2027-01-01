@@ -122,6 +122,11 @@ input, textarea, select, [contenteditable] {
   background: var(--bg-darkest);
 }
 
+/* Android flashes blue over whatever is tapped. narrow.css has our own. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
 html, body, #root {
   height: 100%;
   overflow: hidden;
