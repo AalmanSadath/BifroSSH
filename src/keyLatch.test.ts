@@ -4,6 +4,7 @@ import { applyLatch, ctrlOf, getLatch, toggleLatch } from './keyLatch';
 afterEach(() => {
   if (getLatch().ctrl) toggleLatch('ctrl');
   if (getLatch().alt) toggleLatch('alt');
+  if (getLatch().shift) toggleLatch('shift');
 });
 
 describe('ctrlOf', () => {
@@ -46,9 +47,28 @@ describe('applyLatch', () => {
     expect(applyLatch('x')).toBe('\x1b\x18');
   });
 
-  it('releases Ctrl on a sequence without changing it', () => {
+  it('holds the modifiers on a key that moves, in either cursor key mode', () => {
     toggleLatch('ctrl');
-    expect(applyLatch('\x1b[A')).toBe('\x1b[A');
+    expect(applyLatch('\x1b[D')).toBe('\x1b[1;5D');
     expect(getLatch().ctrl).toBe(false);
+    toggleLatch('shift');
+    expect(applyLatch('\x1bOA')).toBe('\x1b[1;2A');
+    toggleLatch('ctrl');
+    toggleLatch('alt');
+    expect(applyLatch('\x1b[5~')).toBe('\x1b[5;7~');
+  });
+
+  it('releases Ctrl on any other sequence without changing it', () => {
+    toggleLatch('ctrl');
+    expect(applyLatch('\x1b[D\x1b[D')).toBe('\x1b[D\x1b[D');
+    expect(getLatch().ctrl).toBe(false);
+  });
+
+  it('makes Shift+Tab, and a capital of a letter', () => {
+    toggleLatch('shift');
+    expect(applyLatch('\t')).toBe('\x1b[Z');
+    toggleLatch('shift');
+    expect(applyLatch('g')).toBe('G');
+    expect(applyLatch('g')).toBe('g');
   });
 });

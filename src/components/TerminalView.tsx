@@ -509,7 +509,7 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     });
 
     term.onData((typed) => {
-      // Ctrl or Alt latched on the extra-key bar applies to this.
+      // Ctrl, Alt or Shift latched on the extra-key bar applies to this.
       const data = applyLatch(typed);
       // A transfer owns the session while it runs: anything typed would land
       // in the middle of the protocol. Ctrl+C is the way out.
@@ -824,7 +824,7 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
       }
       const app = term.modes.applicationCursorKeysMode;
       const csi = (final: string) => (app ? `\x1bO${final}` : `\x1b[${final}`);
-      const seq = typeof key === 'object' ? key.text : {
+      const seq = {
         esc: '\x1b', tab: '\t',
         up: csi('A'), down: csi('B'), right: csi('C'), left: csi('D'),
         home: csi('H'), end: csi('F'), pgup: '\x1b[5~', pgdn: '\x1b[6~',
