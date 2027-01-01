@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import { extend, gridOf, wordAt, type Range } from '../touchSelect';
 
@@ -108,7 +108,7 @@ function createDrag(termRef: RefObject<Terminal | null>): SelectionDrag {
  * `selectingRef` is set while the finger is selecting, for useTouchScroll to
  * leave that finger alone. This hook has to come after that one, so its
  * touchend still finds it set. A tap while something is selected only clears
- * it; any other tap goes on to xterm as before.
+ * it; any other tap goes to `onTap`, and then on to xterm as before.
  *
  * Returns whether anything is selected, and what the handles drag with.
  */
@@ -116,11 +116,14 @@ export function useTouchSelection(
   containerRef: RefObject<HTMLDivElement | null>,
   termRef: RefObject<Terminal | null>,
   selectingRef: RefObject<boolean>,
+  onTap: (x: number, y: number) => void,
   enabled: boolean,
   resetKey: string,
 ): { selected: boolean; drag: SelectionDrag } {
   const [selected, setSelected] = useState(false);
   const [drag] = useState(() => createDrag(termRef));
+  const onTapRef = useRef(onTap);
+  onTapRef.current = onTap;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -184,6 +187,8 @@ export function useTouchSelection(
         if (term.hasSelection()) {
           e.preventDefault();
           term.clearSelection();
+        } else {
+          onTapRef.current(tap.x, tap.y);
         }
       }
     };

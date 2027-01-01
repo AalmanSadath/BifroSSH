@@ -29,8 +29,10 @@ import { THEMES } from '../styles/themes';
 import { isAndroid } from '../platform';
 import { applyLatch } from '../keyLatch';
 import { useTouchScroll } from './useTouchScroll';
-import { useTouchSelection } from './useTouchSelection';
+import { offsetAt, useTouchSelection } from './useTouchSelection';
 import TerminalSelection from './TerminalSelection';
+import { cursorMove, cursorRoom, gridOf } from '../touchSelect';
+import { attachAndroidInput, cursorKeys, type AndroidInput } from '../androidInput';
 import { KEYBAR_EVENT, type KeyBarKey } from './TerminalKeyBar';
 import ConfirmModal from './shared/ConfirmModal';
 import '@xterm/xterm/css/xterm.css';
@@ -58,6 +60,18 @@ interface ZmodemPick {
   mode: 'folder' | 'files';
   startDir?: string;
   resolve: (chosen: string | string[] | null) => void;
+}
+
+/** The shell's cursor, as an offset into the buffer (see touchSelect). */
+function cursorAt(term: Terminal): number {
+  const buf = term.buffer.active;
+  return (buf.baseY + buf.cursorY) * term.cols + buf.cursorX;
+}
+
+/** The end of the prompt, the same way, where the shell says. */
+function typedFrom(term: Terminal, commands: CommandTracker | null): number | undefined {
+  const from = commands?.typedFrom();
+  return from ? from.row * term.cols + from.column : undefined;
 }
 
 /** A container tab's command ending sooner than this, and failing, is kept open to be read. */
@@ -132,6 +146,7 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
   markActivityRef.current = markActivity;
   const highlighterRef = useRef<Highlighter | null>(null);
   const commandsRef = useRef<CommandTracker | null>(null);
+  const androidInputRef = useRef<AndroidInput | null>(null);
   const suggesterRef = useRef<Suggester | null>(null);
   /** What the suggester reads each time it looks; a ref for the same reason as the highlighter's. */
   const suggestStateRef = useRef({ enabled: false, history: [] as string[] });
@@ -473,6 +488,13 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     // from another application did not.
     term.attachCustomKeyEventHandler((ev) => {
       if (ev.type !== 'keydown') return true;
+      // The paste button on a touch keyboard presses Ctrl+V. A real keyboard's
+      // says which physical key it was, and stays the control character.
+      if (isAndroid && ev.ctrlKey && !ev.altKey && !ev.code && ev.key.toLowerCase() === 'v') {
+        ev.preventDefault();
+        pasteFromClipboard();
+        return false;
+      }
       // Only the terminal's own three. By default they are Ctrl+Shift, not
       // Ctrl: a bare Ctrl+F is a control character the remote shell, less and
       // vim all want, and taking it would break them. An action the user
@@ -550,6 +572,19 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
       if (pos.end.y > cursorAbsRow) term.clearSelection();
     });
 
+    if (isAndroid) {
+      androidInputRef.current = attachAndroidInput(term, {
+        // A full-screen program's screen does not say where its text ends.
+        room: () => (term.buffer.active.type === 'normal'
+          ? cursorRoom(gridOf(term), cursorAt(term), typedFrom(term, commandsRef.current))
+          : null),
+        paste: (text) => {
+          highlighterRef.current?.markInput();
+          term.paste(text);
+        },
+      });
+    }
+
     // What the tab menu reaches for when it is asked for a transcript.
     registerTerminal(tabId, term);
 
@@ -592,6 +627,8 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
       suggesterRef.current?.dispose();
       suggesterRef.current = null;
       commandsRef.current?.dispose();
+      androidInputRef.current?.dispose();
+      androidInputRef.current = null;
       commandsRef.current = null;
       unregisterTerminal(tabId);
       container.removeEventListener('contextmenu', onContextMenu, true);
@@ -839,6 +876,7 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
         home: csi('H'), end: csi('F'), pgup: '\x1b[5~', pgdn: '\x1b[6~',
       }[key];
       term.input(seq, true);
+      androidInputRef.current?.reset();
     };
     window.addEventListener(KEYBAR_EVENT, onKey);
     return () => window.removeEventListener(KEYBAR_EVENT, onKey);
@@ -847,7 +885,23 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
   const selectingRef = useRef(false);
   useTouchScroll(containerRef, termRef, (step) => zoomSession(tabId, step), selectingRef, tabId);
 
-  const { selected, drag } = useTouchSelection(containerRef, termRef, selectingRef, isAndroid, tabId);
+  // A tap on the command line puts the shell's cursor there, by sending the
+  // arrows that get it there. Only in a terminal that already has the
+  // keyboard: the tap that opens it is just that. A program that asked for
+  // the mouse gets the tap as a click from xterm, and any other full-screen
+  // one is left alone, since arrows would scroll it.
+  const onTap = (x: number, y: number) => {
+    const term = termRef.current;
+    if (!term || document.activeElement !== term.textarea) return;
+    if (term.buffer.active.type !== 'normal' || term.modes.mouseTrackingMode !== 'none') return;
+    const tap = offsetAt(term, x, y, true);
+    if (tap === null) return;
+    const moves = cursorMove(gridOf(term), cursorAt(term), tap, typedFrom(term, commandsRef.current));
+    if (!moves) return;
+    term.input(cursorKeys(term, moves), true);
+    androidInputRef.current?.reset();
+  };
+  const { selected, drag } = useTouchSelection(containerRef, termRef, selectingRef, onTap, isAndroid, tabId);
 
   // Re-runs as the query or the toggles change, so the count and highlights
   // track what is in the box rather than waiting for Enter.

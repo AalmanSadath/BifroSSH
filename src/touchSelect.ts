@@ -96,3 +96,55 @@ export function textEnd(grid: Grid): number {
   }
   return 0;
 }
+
+/** Characters between two places, a wide one counting once. */
+function charsBetween(grid: Grid, start: number, end: number): number {
+  let count = 0;
+  for (let o = start; o < end; o++) {
+    if (grid.char(o % grid.cols, Math.floor(o / grid.cols)) !== null) count++;
+  }
+  return count;
+}
+
+/**
+ * The line being typed: the rows it is on, and how far along it the cursor
+ * can go. Held to the text, because Right at the end of a line is how fish
+ * and zsh accept a suggestion, and to `from`, the end of the prompt, where it
+ * is known.
+ */
+function typedLine(grid: Grid, cursor: number, from?: number) {
+  const { cols } = grid;
+  let first = Math.floor(cursor / cols);
+  let last = first;
+  while (first > 0 && grid.wrapped(first)) first--;
+  while (last + 1 < grid.rows && grid.wrapped(last + 1)) last++;
+
+  let end = cursor;
+  for (let o = (last + 1) * cols - 1; o >= cursor; o--) {
+    const [col, row] = [o % cols, Math.floor(o / cols)];
+    if (!isBlank(grid.char(col, row) ?? 'x') && !grid.ghost(col, row)) {
+      end = o + 1;
+      break;
+    }
+  }
+  const start = Math.min(cursor, Math.max(first * cols, from ?? 0));
+  return { rowsStart: first * cols, rowsEnd: (last + 1) * cols, start, end };
+}
+
+/** How many characters the shell's cursor can move each way on its line. */
+export function cursorRoom(grid: Grid, cursor: number, from?: number): { left: number; right: number } {
+  const { start, end } = typedLine(grid, cursor, from);
+  return { left: charsBetween(grid, start, cursor), right: charsBetween(grid, cursor, end) };
+}
+
+/**
+ * How many characters the shell's cursor moves to reach a tap: negative for
+ * left, null when the tap is not on the line being typed. In characters
+ * rather than cells, since one arrow crosses a wide character whole.
+ */
+export function cursorMove(grid: Grid, cursor: number, tap: number, from?: number): number | null {
+  const { rowsStart, rowsEnd, start, end } = typedLine(grid, cursor, from);
+  if (tap < rowsStart || tap > rowsEnd) return null;
+  const target = Math.max(start, Math.min(end, tap));
+  return target < cursor ? -charsBetween(grid, target, cursor) : charsBetween(grid, cursor, target);
+}

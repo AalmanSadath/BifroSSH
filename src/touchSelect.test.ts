@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extend, textEnd, wordAt, type Grid } from './touchSelect';
+import { cursorMove, cursorRoom, extend, textEnd, wordAt, type Grid } from './touchSelect';
 
 /** Rows of text; one starting with `+` carries on from the row above. A wide
     character is written with a `_` after it for its second half, and text
@@ -69,5 +69,57 @@ describe('textEnd', () => {
   it('ignores the empty rows below', () => {
     expect(textEnd(grid(10, 'one', 'two  ', '', ''))).toBe(13);
     expect(textEnd(grid(10, '', ''))).toBe(0);
+  });
+});
+
+describe('cursorMove', () => {
+  it('moves both ways along the line', () => {
+    const g = grid(20, '$ echo hello');
+    expect(cursorMove(g, 12, 7)).toBe(-5);
+    expect(cursorMove(g, 7, 10)).toBe(3);
+  });
+
+  it('stops at the end of the text', () => {
+    expect(cursorMove(grid(20, '$ echo hello'), 7, 18)).toBe(5);
+    expect(cursorMove(grid(20, '$ echo hello'), 12, 18)).toBe(0);
+  });
+
+  it('does not run into a suggestion', () => {
+    expect(cursorMove(grid(30, '$ git‹ status›'), 5, 11)).toBe(0);
+  });
+
+  it('stops at the prompt when it is known', () => {
+    const g = grid(20, '$ echo hello');
+    expect(cursorMove(g, 12, 0, 2)).toBe(-10);
+    expect(cursorMove(g, 12, 0)).toBe(-12);
+  });
+
+  it('crosses wrapped rows and no others', () => {
+    const g = grid(5, 'out', '$ abc', '+defg', 'x');
+    expect(cursorMove(g, 14, 8)).toBe(-6);
+    expect(cursorMove(g, 14, 2)).toBeNull();
+    expect(cursorMove(g, 14, 16)).toBeNull();
+  });
+
+  it('counts a wide character once', () => {
+    expect(cursorMove(grid(10, '$ 日_本_a'), 7, 2)).toBe(-3);
+  });
+
+  it('keeps spaces typed at the end reachable', () => {
+    expect(cursorMove(grid(10, '$ a'), 6, 3)).toBe(-3);
+  });
+});
+
+describe('cursorRoom', () => {
+  it('runs from the end of the prompt to the end of the text', () => {
+    expect(cursorRoom(grid(20, '$ hello'), 4, 2)).toEqual({ left: 2, right: 3 });
+  });
+
+  it('stops before a suggestion', () => {
+    expect(cursorRoom(grid(20, '$ he‹llo›'), 4, 2)).toEqual({ left: 2, right: 0 });
+  });
+
+  it('counts wide characters once, over wrapped rows', () => {
+    expect(cursorRoom(grid(4, '$ 日_', '+本_ab'), 4, 2)).toEqual({ left: 1, right: 3 });
   });
 });
