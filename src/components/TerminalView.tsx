@@ -29,6 +29,8 @@ import { THEMES } from '../styles/themes';
 import { isAndroid } from '../platform';
 import { applyLatch } from '../keyLatch';
 import { useTouchScroll } from './useTouchScroll';
+import { useTouchSelection } from './useTouchSelection';
+import TerminalSelection from './TerminalSelection';
 import { KEYBAR_EVENT, type KeyBarKey } from './TerminalKeyBar';
 import ConfirmModal from './shared/ConfirmModal';
 import '@xterm/xterm/css/xterm.css';
@@ -437,7 +439,10 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     // finger down to stop a fling would paste. The key bar has Paste.
     const onContextMenu = (ev: MouseEvent) => {
       ev.preventDefault();
-      if (!isAndroid) pasteFromClipboard();
+      // xterm's own handler would put the selection in its hidden text box,
+      // where the touch keyboard would take it for something typed.
+      if (isAndroid) ev.stopPropagation();
+      else pasteFromClipboard();
     };
     container.addEventListener('contextmenu', onContextMenu, true);
 
@@ -451,9 +456,10 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     // stays for anyone who reaches for it.
     // Left button only: the right button is the paste, and copying on its
     // release would overwrite the clipboard with the selection just after
-    // reading it.
+    // reading it. Not on Android, where a selection is adjusted by its handles
+    // and copied by its Copy button.
     const onMouseUp = (ev: MouseEvent) => {
-      if (ev.button !== 0 || !term.hasSelection()) return;
+      if (isAndroid || ev.button !== 0 || !term.hasSelection()) return;
       navigator.clipboard.writeText(term.getSelection()).catch(() => {});
     };
     container.addEventListener('mouseup', onMouseUp);
@@ -533,6 +539,9 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     });
 
     term.onSelectionChange(() => {
+      // By touch, clearing it here would take it from under the finger as it
+      // passed the cursor, and a full-screen program has text down there.
+      if (isAndroid) return;
       const pos = term.getSelectionPosition();
       if (!pos) return;
       const buf = term.buffer.active;
@@ -835,7 +844,10 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
     return () => window.removeEventListener(KEYBAR_EVENT, onKey);
   }, [focused]);
 
-  useTouchScroll(containerRef, termRef, (step) => zoomSession(tabId, step), tabId);
+  const selectingRef = useRef(false);
+  useTouchScroll(containerRef, termRef, (step) => zoomSession(tabId, step), selectingRef, tabId);
+
+  const { selected, drag } = useTouchSelection(containerRef, termRef, selectingRef, isAndroid, tabId);
 
   // Re-runs as the query or the toggles change, so the count and highlights
   // track what is in the box rather than waiting for Enter.
@@ -1039,6 +1051,10 @@ function TerminalView({ tab, visible, focused, header, resizer, width }: Props) 
           theme effect, so neither the padding around the canvas nor any
           slack under it can be left showing another colour. */}
       <div ref={containerRef} className="terminal-container" />
+      {/* Not over a search, which marks its matches by selecting them. */}
+      {selected && !searchOpen && termRef.current && (
+        <TerminalSelection term={termRef.current} drag={drag} onPaste={() => pasteRef.current?.()} />
+      )}
       {/* Mounted as long as it is wanted, session or not, so a drop and a
           reconnect do not resize the terminal twice. */}
       {monitorShown && <MonitorBar sessionId={sessionId} visible={visible} />}

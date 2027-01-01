@@ -406,6 +406,65 @@
   }
 }
 
+/* Text selected by touch: a handle at each end, and what can be done with it.
+   Over the terminal, which draws the selection itself. */
+.term-handle {
+  position: absolute;
+  z-index: 6;
+  width: 44px;
+  height: 44px;
+  /* The point it marks is the middle of its top edge. */
+  margin-left: -22px;
+  touch-action: none;
+}
+
+.term-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 20px;
+  height: 20px;
+  background: var(--accent);
+}
+
+/* The corner that touches the text stays square, so each points at its end. */
+.term-handle-start::after {
+  right: 22px;
+  border-radius: 10px 0 10px 10px;
+}
+
+.term-handle-end::after {
+  left: 22px;
+  border-radius: 0 10px 10px 10px;
+}
+
+.term-selection-bar {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  background: var(--bg-mid);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.term-selection-bar button {
+  height: 40px;
+  padding: 0 16px;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.term-selection-bar button + button {
+  border-left: 1px solid var(--border);
+}
+
 /* The address an OSC 8 link really goes to, in its confirm. Long ones wrap
    anywhere rather than widening the dialog. */
 .terminal-link-target {
