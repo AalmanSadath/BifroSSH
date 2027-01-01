@@ -41,7 +41,6 @@
      keyboard made it go looking for xterm's text box, which was still placed
      for the taller terminal, and every row went out of sight. */
   overflow: clip;
-  padding: 4px;
   background: var(--term-bg, #0d1117);
   min-height: 0;
 }
@@ -196,8 +195,12 @@
   color: var(--accent);
 }
 
+/* The padding is here and not on the container, because the fit addon takes
+   off only this element's. On the container it was counted as room for text,
+   and the last row ran past the bottom edge. */
 .terminal-container .xterm {
   height: 100%;
+  padding: 4px;
 }
 
 /* xterm's own stylesheet paints the viewport black, and since 6.0 nothing
